@@ -239,7 +239,9 @@ def _resolve_roster_with_signals(
             # failure.
             uncovered.append(f"{name} ({player.get('position') or '?'})")
             continue
-        signal_result = recommend.dispatch_tool("get_player_signals", {"player_name": name}, ctx)
+        signal_result = recommend.dispatch_tool(
+            "get_player_signals", {"player_name": name, "position": position, "team": player.get("team")}, ctx
+        )
         if not signal_result.get("resolved"):
             unresolved.append(name)
             continue
@@ -693,7 +695,7 @@ def _rostered_nflverse_ids(raw_dir: Path, player_idx: pl.DataFrame) -> set[str]:
         name = player.get("full_name")
         if not name:
             continue
-        result = player_index.resolve_player(name, player_idx)
+        result = player_index.resolve_player(name, player_idx, player.get("position"), player.get("team"))
         rostered_ids.update(match.player_id for match in result.candidates)
     return rostered_ids
 
@@ -714,7 +716,7 @@ def _waiver_pickups_report(
     # Sleeper's side of each unrostered player: injury designation and depth
     # chart (2026-10-05 -- a real list led with a back on IR with a torn ACL
     # and a QB2; the pool had only ever looked at nflverse usage numbers).
-    sleeper_info = lookup.sleeper_player_info_by_name(raw_dir)
+    sleeper_info = lookup.sleeper_directory(raw_dir)
     candidates = []
     last_season_only = 0
     too_few_plays = 0
@@ -733,8 +735,8 @@ def _waiver_pickups_report(
         if season_has_data and not row.get("unit") and (row.get("season_plays") or 0) < MIN_PICKUP_PLAYS:
             too_few_plays += 1  # a 2-play body with a big implied total led a real list (2026-10-05)
             continue
-        info = sleeper_info.get((player["player_name"], player["position"]))
-        matched = info is not None  # Sleeper's data has this (name, position); otherwise none of its facts apply
+        info = sleeper_info.find(player["player_name"], player["position"], player["team"])
+        matched = info is not None  # Sleeper's data has this player; otherwise none of its facts apply
         info = info or {}
         if matched and not info.get("team"):
             no_team.append(player)  # a free agent in Sleeper's data is not a pickup, whatever he did before he was cut
@@ -750,7 +752,7 @@ def _waiver_pickups_report(
             backup_qbs.append((player, info.get("depth_chart_order")))
             continue
         candidates.append({**player, "row": row, "injury_status": info.get("injury_status"),
-                           "depth_chart_order": info.get("depth_chart_order")})
+                           "depth_chart_order": info.get("depth_chart_order"), "sleeper_id": info.get("sleeper_id")})
 
     # Team defenses (2026-10-06): every team not rostered as a DEF in this
     # league, ranked on points per game under its scoring.
@@ -805,11 +807,10 @@ def _waiver_pickups_report(
             break
         depth += 1
 
-    sleeper_by_name = lookup.sleeper_ids_by_name(raw_dir)
     entries = [
         {
             "player_id": c["player_id"],
-            "sleeper_id": sleeper_by_name.get((c["player_name"], c["position"])) or (c["team"] if c["position"] == "DEF" else None),
+            "sleeper_id": c.get("sleeper_id") or (c["team"] if c["position"] == "DEF" else None),
             "name": c["player_name"],
             "position": c["position"],
             "team": c["team"],

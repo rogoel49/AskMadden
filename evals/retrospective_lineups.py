@@ -33,6 +33,20 @@ leftovers, rank_candidates each time) rather than a call to it, because that
 function reads the CURRENT roster through get_my_roster; the ranking itself
 (ranking.rank_candidates over SignalTables.row_for) is the real one.
 
+Roster status (2026-12-02). The first version's headline gap to the managers
+(-4.2 points a week over weeks 1-12) turned out to be the first of those two
+gaps and nothing else: the backtest started players on injured reserve (one
+back 24 times) because a player on IR is not on the weekly NFL injury report,
+while the live product reads Sleeper's IR tag and never starts them. nflverse's
+weekly rosters carry each player's roster status for each week's game, which
+is the same fact as-of: `--roster-status reserve` (the default when the table
+is present) leaves out anyone whose status that week is not active or
+gameday-inactive (RES = a reserve list: IR, PUP, NFI, suspended; plus cut /
+retired / practice squad), and `gameday` also leaves out INA -- the inactive
+list published 90 minutes before kickoff, which a manager setting a Sunday
+lineup sees and a Thursday one does not, so it is reported separately and is
+not the headline. `none` reproduces the original run.
+
 Inputs (all fetched by the caller, nothing here hits the network except the
 bye-week map):
   --sleeper-dir   <dir>/<league_id>/{league.json, matchups_week_N.json} as
@@ -42,6 +56,8 @@ bye-week map):
                   writes it, or the raw dict) for names/positions
   --processed-dir a data/processed layout: signals/, player_stats/,
                   unit_stats/, injuries/ with every week's table
+                  and optionally rosters_weekly/rosters_weekly_<season>.parquet
+                  (nflreadpy.load_rosters_weekly: gsis_id, week, status)
   --weeks 1-5
 
 Usage:
@@ -64,6 +80,25 @@ from src.reasoning import ranking
 from src.reasoning.ranking import SignalTables, rank_candidates
 
 UNAVAILABLE_REPORT_STATUSES = {"Out"}
+# nflverse weekly-roster statuses a player can take the field with. ACT is the
+# active roster; INA is active-roster-but-inactive-on-gameday (see the module
+# docstring for why that one is its own rule).
+ROSTER_STATUS_RULES = {"none": None, "reserve": {"ACT", "INA"}, "gameday": {"ACT"}}
+
+
+def load_roster_statuses(processed_dir: Path, season: int) -> dict[tuple[str, int], str]:
+    """{(gsis_id, week): status} from the weekly-roster table, or {} when
+    the table was not provided."""
+    path = processed_dir / "rosters_weekly" / f"rosters_weekly_{season}.parquet"
+    if not path.exists():
+        return {}
+    import polars as pl
+
+    df = pl.read_parquet(path)
+    if "game_type" in df.columns:
+        df = df.filter(pl.col("game_type") == "REG")
+    return {(r["gsis_id"], int(r["week"])): r["status"]
+            for r in df.select("gsis_id", "week", "status").drop_nulls().to_dicts()}
 SKILL = ("QB", "RB", "WR", "TE", "K")
 
 
@@ -97,7 +132,8 @@ class Resolver:
         if sleeper_id.isalpha():  # a team defense: "TB"
             out = {"player_id": sleeper_id, "name": f"{sleeper_id} D/ST", "position": "DEF", "team": sleeper_id}
         elif info.get("position") in SKILL and info.get("full_name"):
-            res = player_index.resolve_player(info["full_name"], self.idx)
+            # Sleeper's own position and team settle a shared or differently-spelled name (2026-12-02).
+            res = player_index.resolve_player(info["full_name"], self.idx, info["position"], info.get("team"))
             cands = res.candidates
             if res.match_type == "ambiguous" and info.get("team"):
                 cands = [c for c in cands if c.team == info["team"]]
@@ -136,7 +172,7 @@ def fill_by_ranking(candidates: list[dict], slots: dict[str, int]) -> tuple[list
 
     def _take(group: str, pool: list[dict], n: int) -> list[dict]:
         if not pool:
-            return []
+            return [], []  # nobody eligible is left for this slot (it stays open)
         r = rank_candidates(pool)
         ranked = r["ranked"]
         starters, alts = ranked[:n], ranked[n:]
@@ -204,7 +240,14 @@ def optimal_points(candidates: list[dict], slots: dict[str, int]) -> float:
     return round(total, 2)
 
 
-def run(sleeper_dir: Path, players_json: Path, processed_dir: Path, weeks: list[int], season: int = 2026) -> dict:
+def run(sleeper_dir: Path, players_json: Path, processed_dir: Path, weeks: list[int], season: int = 2026,
+        roster_status: str | None = None) -> dict:
+    statuses = load_roster_statuses(processed_dir, season)
+    if roster_status is None:
+        roster_status = "reserve" if statuses else "none"
+    can_play = ROSTER_STATUS_RULES[roster_status]
+    if can_play is not None and not statuses:
+        raise RuntimeError(f"--roster-status {roster_status} needs rosters_weekly/rosters_weekly_{season}.parquet under {processed_dir}")
     players = load_json(players_json)
     resolver = Resolver(players, season)
     byes = nflverse.bye_weeks(season)
@@ -239,6 +282,10 @@ def run(sleeper_dir: Path, players_json: Path, processed_dir: Path, weeks: list[
                     if ranking.on_bye(row, season, week, r["team"], byes):
                         skipped.append({**r, "actual": actual, "why": "bye"})
                         continue
+                    status = statuses.get((r["player_id"], week))
+                    if can_play is not None and status is not None and status not in can_play:
+                        skipped.append({**r, "actual": actual, "why": f"roster status {status}"})
+                        continue
                     cands.append({**r, "row": row, "injury_status": None, "depth_chart_order": None, "sleeper_id": sid, "actual": actual})
                 started, decisions, open_slots = fill_by_ranking(cands, slots)
                 ours = round(sum(c["actual"] for c in started), 2)
@@ -271,7 +318,7 @@ def run(sleeper_dir: Path, players_json: Path, processed_dir: Path, weeks: list[
                     "our_minus_manager": round(ours - manager, 2),
                     "disagreements": sorted({c["name"] for c in started if c["player_id"] not in manager_gsis}),
                 })
-    return {"leagues": leagues_out, "rosters": rosters_out, "decisions": decisions_out,
+    return {"roster_status_rule": roster_status, "leagues": leagues_out, "rosters": rosters_out, "decisions": decisions_out,
             "unresolved_players": dict(resolver.unresolved)}
 
 
@@ -328,6 +375,14 @@ def summarize(result: dict) -> dict:
         "benched_designated_outscored_starter": sum(1 for d in desig if d["alt_play_probability"] is not None
                                                     and d["starter_play_probability"] is None and not d["correct"]),
     }
+    # Starters who did not score at all: the tell for "started someone who was never going to play".
+    n = max(1, len(rosters))
+    out["zero_point_starters_per_roster_week"] = {
+        "ours": round(sum(sum(1 for c in r["our_lineup"] if c["actual"] == 0) for r in rosters) / n, 2),
+        "manager": round(sum(sum(1 for c in r["manager_lineup"] if c["actual"] == 0) for r in rosters) / n, 2),
+    }
+    out["left_out_by_reason"] = dict(Counter(s.get("why") or "not resolved to an nflverse player" for r in rosters for s in r["skipped"]))
+    out["roster_status_rule"] = result.get("roster_status_rule")
     out["worst_calls"] = sorted(decisions, key=lambda d: d["margin"])[:15]
     out["unresolved_players"] = result["unresolved_players"]
     return out
@@ -341,8 +396,10 @@ def main() -> None:
     ap.add_argument("--weeks", default="1-5")
     ap.add_argument("--season", type=int, default=2026)
     ap.add_argument("--out", type=Path, default=None)
+    ap.add_argument("--roster-status", choices=sorted(ROSTER_STATUS_RULES), default=None,
+                    help="who the weekly-roster table rules out (default: reserve when the table is present, else none)")
     args = ap.parse_args()
-    result = run(args.sleeper_dir, args.players_json, args.processed_dir, parse_weeks(args.weeks), args.season)
+    result = run(args.sleeper_dir, args.players_json, args.processed_dir, parse_weeks(args.weeks), args.season, args.roster_status)
     summary = summarize(result)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)

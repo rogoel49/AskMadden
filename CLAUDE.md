@@ -477,6 +477,27 @@ or monetized, it needs to genuinely work for more than one league.
   differs from the session's, and `enterSession()` is the single reset.
   Reproduced and verified in a real headless Chrome. See TODO.md's "Fixed:
   the Moves tab listed another league's free agents" entry.
+- Report speed, the name join, and the accuracy plan's Steps 3-4 closed
+  (2026-12-02): a report parsed the league's `players.json` 106 times
+  (start/sit took 130 s in production during a refresh cycle);
+  `lookup._read_payload` keeps the parsed file until it changes on disk
+  and `player_index._tables` builds the name tables once per index
+  (8.5 s -> 1.0 s locally). nflverse/Sleeper names are joined on
+  `player_index.name_key` + position + team (`lookup.SleeperDirectory`,
+  `resolve_player(..., position, team)`): 34 of 423 players with signals
+  ("Brian Thomas Jr.", "Kenneth Walker III", ...) had been missing every
+  Sleeper fact, so an Out/IR tag never reached chat or the waiver pool
+  for them. Never join Sleeper facts on the exact full name again. Five
+  more ranking candidates (spread, team point share, share-scaled implied
+  total, two teammates-out vacuums) and boosted trees went through
+  `fit_ranking_weights.py --sweep [--gbm]`: none adopted (trees score
+  below the linear score). The retrospective takes `--roster-status`
+  (nflverse weekly rosters): October's -5 pts/week gap to managers was
+  the backtest starting players on IR; with them left out, 2026 weeks
+  1-12 are ours 124.9 vs managers 125.5, level from week 2 on, -8.3 in
+  week 1. On this Mac run the tests one file per process (the single-
+  process run stalls in chromadb's native start-up). See TODO.md's
+  "Slow reports, the suffix join..." entry.
 - Phase 7 (coaching-scheme fit signal): not started, backlog. Sequenced
   after Phase 6 — a real signal (Tier 1: a "new offensive coordinator
   this season" fact; Tier 2: an eval-gated, explicitly-labeled scheme-fit

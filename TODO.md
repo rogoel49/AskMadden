@@ -1647,7 +1647,12 @@ before it ships; nothing goes into the product on a hunch.**
       weight vectors (one fit per QB/RB/WR/TE -- costs nothing to try);
       snap share and routes run (`load_snap_counts`, FTN charting);
       Vegas spread; teammate injuries (target vacuum).
-- [ ] **Step 4 -- a nonlinear model, only if Step 3 stalls.** Gradient
+- [x] **Step 3, the rest, and Step 4 -- tested 2026-12-02, nothing
+      adopted.** Vegas spread, share of team points, share-scaled implied
+      total and the teammates-out target vacuum all land within noise;
+      boosted trees on the same features score 0.2-0.7 points BELOW the
+      linear score. See the 2026-12-02 entry. Original Step 4 text:
+      Gradient
       boosting on the same features, same harness; keep it only if it
       beats the linear score by more than noise (~1 pt on 19k pairs),
       and keep the linear score's explanation text either way.
@@ -2270,9 +2275,12 @@ play); stopped, not retried -- leave cycles to the in-process scheduler.
 - [ ] Sleeper's depth chart can lag a day after an injury; the chip and
       notes name Sleeper as the source so a wrong listing is visible,
       not silent.
-- [ ] Names that differ between nflverse and Sleeper ("Bam" vs "Zonovan"
+- [x] Names that differ between nflverse and Sleeper ("Bam" vs "Zonovan"
       Knight) get none of Sleeper's facts; nflverse's players table has
-      a `sleeper_id` column that would make the join exact. Not built.
+      a `sleeper_id` column that would make the join exact. **Fixed
+      2026-12-02 by name key + position + team (there is no such column
+      on `load_players()`); it was 34 of 423 players, mostly "Jr." /
+      "III" -- see the 2026-12-02 entry.**
 - [ ] Rohan's "daily refresh" ask is answered by the horizon + early
       table rather than cadence; nflverse rebuilds twice a day, so a
       faster loop would mostly re-read the same files.
@@ -2486,9 +2494,10 @@ the lineup filling mirrors `_start_sit_report` rather than calling it
       tools but not the answer, so the deterministic verdict stands in
       for it (the agent followed `rank_players` 400/400 in the live eval).
 - [ ] Re-run the retrospective after each ranking change; it is free.
-- [ ] The implied-total term rewards a player on a high-total team
+- [x] The implied-total term rewards a player on a high-total team
       regardless of his share of it (+0.12 for Ferguson here). A
-      share-scaled version is a candidate for the harness.
+      share-scaled version is a candidate for the harness. **Tested
+      2026-12-02: -0.09, not adopted.**
 - [ ] Real-model check of the GAME TIMING prompt on the hosted app with
       a Thursday-vs-Sunday pair.
 
@@ -2541,10 +2550,173 @@ easy to hit, and what makes the first open of a league feel broken. The waiver
 report reads the league's 20 MB `players.json` and builds the nflverse player
 index on every call.
 
-- [ ] Profile `/api/reports/waiver_pickups` in production and cache each
+- [x] Profile `/api/reports/waiver_pickups` in production and cache each
       report per league per refresh cycle (invalidate on the cycle's stamp).
+      **Profiled 2026-12-02; the cost was `players.json` parsed 106 times
+      per report, fixed at the loader. The report cache itself was not
+      needed -- see the 2026-12-02 entry.**
 - [ ] Keep the browser race check (session scratchpad, described above; not
       committed) and rerun it after the next change to the page's loading code.
+
+## Slow reports, the suffix join, the rest of Step 3 and Step 4, and the retrospective corrected (2026-12-02)
+
+Rohan: "what is next on things to fix/implement? do that right now." Next,
+by the open items above: the report latency the Moves-tab entry left, the
+nflverse/Sleeper name join from the Monday-afternoon entry, the remaining
+Step 3 candidates and Step 4 from the accuracy plan, and the retrospective
+rerun. All four done in one PR.
+
+**1. Reports took two minutes in production.** Measured before touching
+anything, against askmadden.com as `rohangoel` while a refresh cycle was
+running: `start_sit` 130 s, `drop` 152 s, `waiver_pickups` 16 s, roster
+2.7 s. Profiled locally (cProfile, a real league, week 5): a start/sit
+report took 8.5 s and 6.7 s of it was `json.loads` on the league's
+`players.json`, parsed **106 times per report** -- once per roster player
+per Sleeper field (`_sleeper_field_by_name` x3 per `get_player_signals`,
+`sleeper_fetched_at`, every `lookup` helper). The TODO item said "cache
+each report per league per refresh cycle"; the profile said the report
+was not the expensive thing, the file was.
+- `lookup._read_payload`: the parsed `players.json` is kept per path and
+  reused until the file's mtime or size changes, so a refresh cycle's new
+  pull is picked up by the next read. Bounded to 16 leagues. Only
+  `players.json` is cached: the other files are small and several callers
+  hand their rows to code that may modify them.
+- `player_index._tables`: the name-lookup tables for an index are built
+  once per index object instead of once per resolved name (a waiver report
+  resolves 170+ rostered names against one index).
+- Local, same league, same machine: start_sit 8.5 s -> 1.0 s, drop 9.8 s ->
+  1.0 s, waiver_pickups 1.6 s -> 0.5 s. Every chat turn that calls
+  `get_player_signals` gets the same saving.
+- Not built: the per-cycle report cache itself. After this change a report
+  is about a second of work; a cache would add an invalidation rule (the
+  cycle stamp, the points horizon, Sleeper's roster pull) to save that
+  second. Revisit only if production timings after deploy say otherwise.
+
+**2. 34 of 423 players with signals had no Sleeper facts at all.** Found
+while checking the "Bam vs Zonovan Knight" item. nflverse writes "Brian
+Thomas Jr.", "Marvin Harrison Jr.", "Kenneth Walker III", "Michael Penix
+Jr."; Sleeper writes them without the suffix. Every Sleeper fact was
+joined on the exact full name, so for those players the injury
+designation, depth chart and headshot id were silently missing: an Out or
+IR tag never reached `get_player_signals`, `rank_players` or the waiver
+pool, and the backup-QB rule could not fire for a "Jr." quarterback. 30
+of the 34 were a suffix alone; the rest apostrophes ("Tre' Harris"),
+nicknames ("Bam" / "Zonovan" Knight, "Josh" / "Joshua" Palmer) and
+position labels (Sleeper's FB is nflverse's RB). The chat-side dict was
+also keyed on the bare full name, so one "Josh Allen" could answer for
+the other. (The TODO item's suggested fix -- nflverse's `sleeper_id`
+column -- does not exist on `load_players()`, and Sleeper's own
+`gsis_id` field is empty for most players: 4 of the 34 recoverable.)
+- `player_index.name_key()` (case, periods, apostrophes and a trailing
+  Jr./Sr./II-V removed) and `lookup.SleeperDirectory.find(name, position,
+  team)`: same name key, then the candidate at the same position, on the
+  same team, on a team at all; a namesake at another position on another
+  team is nobody; with no name match at all, the one player with that
+  surname at that position on that team. Rebuilt only when `players.json`
+  changes.
+- `resolve_player(name, index, position=None, team=None)`: a name-key tier
+  between exact and fuzzy, and the caller's known position/team settle a
+  shared name or a nickname. Only code that already holds the player's
+  Sleeper record passes hints (the reports resolving a roster, the league-
+  roster tools, the retrospective); a name typed in chat resolves exactly
+  as before, and ambiguity is still returned, never guessed.
+- Checked on the three local leagues: 34 missing -> 0, no existing match
+  changed, every rostered skill player still resolves exact.
+
+**3. Step 3's remaining candidates and Step 4, through the same gate.**
+`fit_ranking_weights.py --sweep` builds the pairs once and scores base,
+base + each candidate, base + all, and (`--gbm`) boosted trees. Train
+2023, test 2024+2025 (38,957 pairs, SE 0.25), blend 4 / team-change 2:
+
+| variant | held-out | delta |
+|---|---|---|
+| base (the shipped score) | 60.89% | |
+| + Vegas spread (team implied total minus opponent's) | 60.75% | -0.14 |
+| + share of the team's fantasy points so far | 60.85% | -0.04 |
+| + implied total x that share (the Ferguson/Likely RCA's candidate) | 60.80% | -0.09 |
+| + target share of teammates listed Out this week | 60.90% | +0.01 |
+| + the same, teammates active in the last two weeks only | 60.89% | +0.00 |
+| + all five | 60.80% | -0.09 |
+| boosted trees, base features | 60.20% | -0.69 |
+| boosted trees, all features | 60.15% | -0.74 |
+
+Trained on 2022+2023 instead: base 61.03%, no candidate above +0.01,
+boosted trees -0.23. **Nothing adopted.** That is ten candidate features
+and one nonlinear model through the gate since 09-22 with none above
+noise; the linear score on points per game plus usage is at the ceiling
+of what free weekly numbers predict. The boosted trees are numpy-only
+(`fit.BoostedTrees`, tested on XOR): scikit-learn is not installed and a
+one-off question did not justify a dependency. Results:
+`evals/results/2026-12-02_ranking_sweep_step3_step4*.json`. The accuracy
+plan's Step 3 and Step 4 are closed; Step 5 (Phase 4 / 7 signals) is what
+is left, and coverage data is still season-complete only.
+
+**4. The retrospective's headline was a backtest artifact.** Rerun for
+2026 weeks 1-12 (432 roster-weeks, the same three leagues): manager 125.5,
+ours 121.3, **-4.2 a week** -- the same shape as October's -5.0. Then
+decomposed: our lineups carried 0.69 zero-point starters per roster-week
+to the managers' 0.34, and in the 256 roster-weeks where we did not start
+a zero the gap was **+0.9**; in the 176 where we did, -11.6. The zeros
+were players on injured reserve (Achane 24 times, Adams 15, Etienne 14,
+Dart 13): the weekly NFL injury report does not list a player on IR, the
+backtest had no other source, and the live product has never had this
+problem because it reads Sleeper's tag. nflverse's weekly rosters carry
+each player's status for each week's game, which is that fact as-of.
+- `retrospective_lineups.py --roster-status {none,reserve,gameday}`
+  (reserve when `rosters_weekly/rosters_weekly_<season>.parquet` is
+  present): reserve leaves out RES/CUT/DEV/EXE/RET; gameday also leaves
+  out INA (the 90-minutes-before-kickoff inactive list, reported
+  separately because a Thursday lineup cannot see Sunday's).
+
+| rule | ours | manager | gap | beat / tie / lost |
+|---|---|---|---|---|
+| none (the October method) | 121.3 | 125.5 | -4.2 | 118 / 60 / 254 |
+| **reserve** | **124.9** | 125.5 | **-0.6** | 155 / 79 / 198 |
+| gameday | 125.4 | 125.5 | -0.1 | 163 / 78 / 191 |
+
+  Under reserve: weeks 2-12 are level (124.7 vs 124.6), weeks 4-12
+  +0.7; **week 1 is -8.3** (everything is last season's numbers) and week
+  3 is -4.6. Adjacent-pair accuracy 58.8%; labels calibrated (coin flip
+  54% at a stated 51%, lean 62% / 59%, clear 73% / 69%, strong 85% / 80%,
+  n=39); when the manager made the opposite call the manager was right
+  53% of the time (452 of 846), down from October's 62%, most of which
+  was the IR artifact. Hindsight-optimal is 143.7, so both are leaving 19
+  points a week on the table.
+- So October's "the lineup the Feed sets is not yet better than what
+  people set themselves" becomes: **it is level with them from week 2
+  on, and worse in week 1.** The landing note and README say that.
+- Also fixed there: a crash when a flex slot had nobody eligible left
+  (`_take` returned one value for two), and the resolver passes Sleeper's
+  position/team.
+- Results: `evals/results/2026-12-02_retrospective_lineups_weeks1-12.json`
+  (reserve; the 14.5k-row decision list left out of the committed file)
+  and `..._by_roster_status_rule.json`.
+
+**Validated.** `tests/test_name_join_and_payload_cache.py` (17: one parse
+across reads and a re-read after a rewrite, small files not cached, the
+cache bound, name keys, hints, the directory's tiers and its rebuild, an
+Out "Jr." player through `get_player_signals` / `rank_players` / the
+waiver pool, a rostered nickname player not offered as a pickup, the
+team-level candidates, boosted trees on XOR, the roster-status table and
+the open-slot case). Suite green file by file. On this Mac the suite run
+as one process stalls near the end inside chromadb / onnxruntime native
+start-up (it did so before any edit of this session); each test file in
+its own process passes, which is what CI's Linux run does not need.
+
+- [ ] Week 1 is the one place the lineup is clearly worse than a manager
+      (-8.3). Last season's per-game numbers are all it has; a preseason
+      prior (rookies, role changes, depth-chart moves) is the missing
+      input. Sleeper's depth chart is the free candidate; needs a
+      week-1-only harness, since the fit starts at week 2.
+- [ ] Time the three reports in production after deploy, in and out of a
+      refresh cycle; build the per-cycle report cache only if they are
+      still slow.
+- [ ] `rank_players` and the waiver pool now see Sleeper's tag for
+      suffix-name players; a real-model check on the hosted app with one
+      such injured player ("Brian Thomas Jr.") is still worth a look.
+- [ ] The suite's single-process stall on macOS 12 (chromadb's Rust
+      client / onnxruntime session start after several hundred clients in
+      one process): not investigated past "per-file passes".
 
 ## Phase 4: Stretch (optional — not a blocker for Phase 5)
 - [ ] Derived coverage classification (Big Data Bowl tracking data)

@@ -162,7 +162,7 @@ async def _lifespan(_app: FastAPI):
         _refresh_thread = None
 
 
-app = FastAPI(title="Ask Madden API", version="0.5.6", lifespan=_lifespan)
+app = FastAPI(title="Ask Madden API", version="0.5.7", lifespan=_lifespan)
 
 # One canonical host. The page's remember-me token lives in the browser's
 # storage, which is per origin: a login on www.askmadden.com is invisible

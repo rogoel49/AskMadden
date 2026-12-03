@@ -1,0 +1,1036 @@
+{
+ "season": 2026,
+ "weeks": "1-12",
+ "note": "summary of evals/retrospective_lineups.py under each --roster-status rule; the full reserve-rule run is 2026-12-02_retrospective_lineups_weeks1-12.json",
+ "rules": {
+  "none": {
+   "overall": {
+    "rosters": 432,
+    "manager_avg": 125.49,
+    "ours_avg": 121.32,
+    "optimal_avg": 143.73,
+    "ours_minus_manager_avg": -4.17,
+    "ours_beat_manager": 118,
+    "ties": 60,
+    "manager_beat_ours": 254,
+    "manager_share_of_optimal": 0.873,
+    "ours_share_of_optimal": 0.844,
+    "decisions": 15199,
+    "decision_accuracy": 0.719,
+    "adjacent_decisions": 2159,
+    "adjacent_accuracy": 0.59
+   },
+   "by_week": {
+    "1": {
+     "rosters": 36,
+     "manager_avg": 135.19,
+     "ours_avg": 125.44,
+     "optimal_avg": 153.33,
+     "ours_minus_manager_avg": -9.75,
+     "ours_beat_manager": 5,
+     "ties": 3,
+     "manager_beat_ours": 28,
+     "manager_share_of_optimal": 0.882,
+     "ours_share_of_optimal": 0.818,
+     "decisions": 1234,
+     "decision_accuracy": 0.701,
+     "adjacent_decisions": 179,
+     "adjacent_accuracy": 0.592
+    },
+    "2": {
+     "rosters": 36,
+     "manager_avg": 121.8,
+     "ours_avg": 119.87,
+     "optimal_avg": 144.08,
+     "ours_minus_manager_avg": -1.93,
+     "ours_beat_manager": 12,
+     "ties": 5,
+     "manager_beat_ours": 19,
+     "manager_share_of_optimal": 0.845,
+     "ours_share_of_optimal": 0.832,
+     "decisions": 1478,
+     "decision_accuracy": 0.71,
+     "adjacent_decisions": 183,
+     "adjacent_accuracy": 0.541
+    },
+    "3": {
+     "rosters": 36,
+     "manager_avg": 132.25,
+     "ours_avg": 124.91,
+     "optimal_avg": 149.09,
+     "ours_minus_manager_avg": -7.35,
+     "ours_beat_manager": 7,
+     "ties": 8,
+     "manager_beat_ours": 21,
+     "manager_share_of_optimal": 0.887,
+     "ours_share_of_optimal": 0.838,
+     "decisions": 1449,
+     "decision_accuracy": 0.754,
+     "adjacent_decisions": 185,
+     "adjacent_accuracy": 0.611
+    },
+    "4": {
+     "rosters": 36,
+     "manager_avg": 129.18,
+     "ours_avg": 128.83,
+     "optimal_avg": 152.73,
+     "ours_minus_manager_avg": -0.34,
+     "ours_beat_manager": 14,
+     "ties": 2,
+     "manager_beat_ours": 20,
+     "manager_share_of_optimal": 0.846,
+     "ours_share_of_optimal": 0.844,
+     "decisions": 1435,
+     "decision_accuracy": 0.748,
+     "adjacent_decisions": 183,
+     "adjacent_accuracy": 0.557
+    },
+    "5": {
+     "rosters": 36,
+     "manager_avg": 133.66,
+     "ours_avg": 129.39,
+     "optimal_avg": 150.36,
+     "ours_minus_manager_avg": -4.27,
+     "ours_beat_manager": 10,
+     "ties": 2,
+     "manager_beat_ours": 24,
+     "manager_share_of_optimal": 0.889,
+     "ours_share_of_optimal": 0.861,
+     "decisions": 1265,
+     "decision_accuracy": 0.721,
+     "adjacent_decisions": 179,
+     "adjacent_accuracy": 0.587
+    },
+    "6": {
+     "rosters": 36,
+     "manager_avg": 113.38,
+     "ours_avg": 111.98,
+     "optimal_avg": 129.37,
+     "ours_minus_manager_avg": -1.4,
+     "ours_beat_manager": 8,
+     "ties": 10,
+     "manager_beat_ours": 18,
+     "manager_share_of_optimal": 0.876,
+     "ours_share_of_optimal": 0.866,
+     "decisions": 1118,
+     "decision_accuracy": 0.725,
+     "adjacent_decisions": 177,
+     "adjacent_accuracy": 0.576
+    },
+    "7": {
+     "rosters": 36,
+     "manager_avg": 124.17,
+     "ours_avg": 122.86,
+     "optimal_avg": 140.1,
+     "ours_minus_manager_avg": -1.31,
+     "ours_beat_manager": 12,
+     "ties": 7,
+     "manager_beat_ours": 17,
+     "manager_share_of_optimal": 0.886,
+     "ours_share_of_optimal": 0.877,
+     "decisions": 1112,
+     "decision_accuracy": 0.717,
+     "adjacent_decisions": 174,
+     "adjacent_accuracy": 0.592
+    },
+    "8": {
+     "rosters": 36,
+     "manager_avg": 122.71,
+     "ours_avg": 117.46,
+     "optimal_avg": 139.76,
+     "ours_minus_manager_avg": -5.25,
+     "ours_beat_manager": 9,
+     "ties": 6,
+     "manager_beat_ours": 21,
+     "manager_share_of_optimal": 0.878,
+     "ours_share_of_optimal": 0.84,
+     "decisions": 1128,
+     "decision_accuracy": 0.7,
+     "adjacent_decisions": 175,
+     "adjacent_accuracy": 0.589
+    },
+    "9": {
+     "rosters": 36,
+     "manager_avg": 116.63,
+     "ours_avg": 114.25,
+     "optimal_avg": 137.04,
+     "ours_minus_manager_avg": -2.38,
+     "ours_beat_manager": 9,
+     "ties": 5,
+     "manager_beat_ours": 22,
+     "manager_share_of_optimal": 0.851,
+     "ours_share_of_optimal": 0.834,
+     "decisions": 1287,
+     "decision_accuracy": 0.692,
+     "adjacent_decisions": 184,
+     "adjacent_accuracy": 0.592
+    },
+    "10": {
+     "rosters": 36,
+     "manager_avg": 130.71,
+     "ours_avg": 124.71,
+     "optimal_avg": 146.3,
+     "ours_minus_manager_avg": -6.0,
+     "ours_beat_manager": 10,
+     "ties": 5,
+     "manager_beat_ours": 21,
+     "manager_share_of_optimal": 0.893,
+     "ours_share_of_optimal": 0.852,
+     "decisions": 1187,
+     "decision_accuracy": 0.717,
+     "adjacent_decisions": 176,
+     "adjacent_accuracy": 0.642
+    },
+    "11": {
+     "rosters": 36,
+     "manager_avg": 115.4,
+     "ours_avg": 110.87,
+     "optimal_avg": 129.6,
+     "ours_minus_manager_avg": -4.54,
+     "ours_beat_manager": 11,
+     "ties": 4,
+     "manager_beat_ours": 21,
+     "manager_share_of_optimal": 0.89,
+     "ours_share_of_optimal": 0.855,
+     "decisions": 1061,
+     "decision_accuracy": 0.709,
+     "adjacent_decisions": 171,
+     "adjacent_accuracy": 0.62
+    },
+    "12": {
+     "rosters": 36,
+     "manager_avg": 130.84,
+     "ours_avg": 125.29,
+     "optimal_avg": 153.0,
+     "ours_minus_manager_avg": -5.56,
+     "ours_beat_manager": 11,
+     "ties": 3,
+     "manager_beat_ours": 22,
+     "manager_share_of_optimal": 0.855,
+     "ours_share_of_optimal": 0.819,
+     "decisions": 1445,
+     "decision_accuracy": 0.722,
+     "adjacent_decisions": 193,
+     "adjacent_accuracy": 0.585
+    }
+   },
+   "by_league": {
+    "Dynasty of Chips": {
+     "rosters": 144,
+     "manager_avg": 136.55,
+     "ours_avg": 130.29,
+     "optimal_avg": 158.54,
+     "ours_minus_manager_avg": -6.26,
+     "ours_beat_manager": 34,
+     "ties": 18,
+     "manager_beat_ours": 92,
+     "manager_share_of_optimal": 0.861,
+     "ours_share_of_optimal": 0.822,
+     "decisions": 7594,
+     "decision_accuracy": 0.74,
+     "adjacent_decisions": 848,
+     "adjacent_accuracy": 0.604
+    },
+    "Narcos": {
+     "rosters": 144,
+     "manager_avg": 135.46,
+     "ours_avg": 130.98,
+     "optimal_avg": 154.96,
+     "ours_minus_manager_avg": -4.48,
+     "ours_beat_manager": 38,
+     "ties": 15,
+     "manager_beat_ours": 91,
+     "manager_share_of_optimal": 0.874,
+     "ours_share_of_optimal": 0.845,
+     "decisions": 5512,
+     "decision_accuracy": 0.705,
+     "adjacent_decisions": 728,
+     "adjacent_accuracy": 0.576
+    },
+    "The Fellowship of the Ring(s)": {
+     "rosters": 144,
+     "manager_avg": 104.47,
+     "ours_avg": 102.69,
+     "optimal_avg": 117.69,
+     "ours_minus_manager_avg": -1.77,
+     "ours_beat_manager": 46,
+     "ties": 27,
+     "manager_beat_ours": 71,
+     "manager_share_of_optimal": 0.888,
+     "ours_share_of_optimal": 0.873,
+     "decisions": 2093,
+     "decision_accuracy": 0.679,
+     "adjacent_decisions": 583,
+     "adjacent_accuracy": 0.588
+    }
+   },
+   "by_confidence_label": {
+    "coin flip": {
+     "n": 1222,
+     "accuracy": 0.548,
+     "mean_stated_probability": 0.514
+    },
+    "lean": {
+     "n": 747,
+     "accuracy": 0.621,
+     "mean_stated_probability": 0.588
+    },
+    "clear": {
+     "n": 158,
+     "accuracy": 0.709,
+     "mean_stated_probability": 0.687
+    },
+    "strong": {
+     "n": 32,
+     "accuracy": 0.875,
+     "mean_stated_probability": 0.804
+    }
+   },
+   "by_slot": {
+    "DEF": {
+     "n": 55,
+     "accuracy": 0.455
+    },
+    "FLEX": {
+     "n": 5842,
+     "accuracy": 0.688
+    },
+    "K": {
+     "n": 31,
+     "accuracy": 0.484
+    },
+    "QB": {
+     "n": 522,
+     "accuracy": 0.626
+    },
+    "RB": {
+     "n": 2538,
+     "accuracy": 0.746
+    },
+    "SUPER_FLEX": {
+     "n": 1394,
+     "accuracy": 0.812
+    },
+    "TE": {
+     "n": 580,
+     "accuracy": 0.655
+    },
+    "WR": {
+     "n": 4237,
+     "accuracy": 0.74
+    }
+   },
+   "manager_disagreed": {
+    "n": 1111,
+    "ranking_was_right": 409,
+    "manager_was_right": 702
+   },
+   "designated_starters": {
+    "n": 1778,
+    "ranking_started_designated": 431,
+    "ranking_benched_designated": 1347,
+    "benched_designated_outscored_starter": 341
+   },
+   "zero_point_starters_per_roster_week": {
+    "ours": 0.69,
+    "manager": 0.34
+   },
+   "left_out_by_reason": {
+    "Out on the NFL report": 391,
+    "not resolved to an nflverse player": 17,
+    "bye": 582
+   },
+   "roster_status_rule": "none",
+   "unresolved_players": {}
+  },
+  "reserve": {
+   "overall": {
+    "rosters": 432,
+    "manager_avg": 125.49,
+    "ours_avg": 124.86,
+    "optimal_avg": 143.73,
+    "ours_minus_manager_avg": -0.63,
+    "ours_beat_manager": 155,
+    "ties": 79,
+    "manager_beat_ours": 198,
+    "manager_share_of_optimal": 0.873,
+    "ours_share_of_optimal": 0.869,
+    "decisions": 12595,
+    "decision_accuracy": 0.704,
+    "adjacent_decisions": 2108,
+    "adjacent_accuracy": 0.588
+   },
+   "by_week": {
+    "1": {
+     "rosters": 36,
+     "manager_avg": 135.19,
+     "ours_avg": 126.9,
+     "optimal_avg": 153.33,
+     "ours_minus_manager_avg": -8.29,
+     "ours_beat_manager": 5,
+     "ties": 4,
+     "manager_beat_ours": 27,
+     "manager_share_of_optimal": 0.882,
+     "ours_share_of_optimal": 0.828,
+     "decisions": 1134,
+     "decision_accuracy": 0.7,
+     "adjacent_decisions": 179,
+     "adjacent_accuracy": 0.575
+    },
+    "2": {
+     "rosters": 36,
+     "manager_avg": 121.8,
+     "ours_avg": 121.0,
+     "optimal_avg": 144.08,
+     "ours_minus_manager_avg": -0.79,
+     "ours_beat_manager": 13,
+     "ties": 6,
+     "manager_beat_ours": 17,
+     "manager_share_of_optimal": 0.845,
+     "ours_share_of_optimal": 0.84,
+     "decisions": 1331,
+     "decision_accuracy": 0.696,
+     "adjacent_decisions": 183,
+     "adjacent_accuracy": 0.552
+    },
+    "3": {
+     "rosters": 36,
+     "manager_avg": 132.25,
+     "ours_avg": 127.62,
+     "optimal_avg": 149.09,
+     "ours_minus_manager_avg": -4.63,
+     "ours_beat_manager": 8,
+     "ties": 9,
+     "manager_beat_ours": 19,
+     "manager_share_of_optimal": 0.887,
+     "ours_share_of_optimal": 0.856,
+     "decisions": 1277,
+     "decision_accuracy": 0.735,
+     "adjacent_decisions": 182,
+     "adjacent_accuracy": 0.615
+    },
+    "4": {
+     "rosters": 36,
+     "manager_avg": 129.18,
+     "ours_avg": 132.66,
+     "optimal_avg": 152.73,
+     "ours_minus_manager_avg": 3.49,
+     "ours_beat_manager": 15,
+     "ties": 4,
+     "manager_beat_ours": 17,
+     "manager_share_of_optimal": 0.846,
+     "ours_share_of_optimal": 0.869,
+     "decisions": 1184,
+     "decision_accuracy": 0.732,
+     "adjacent_decisions": 176,
+     "adjacent_accuracy": 0.568
+    },
+    "5": {
+     "rosters": 36,
+     "manager_avg": 133.66,
+     "ours_avg": 133.09,
+     "optimal_avg": 150.36,
+     "ours_minus_manager_avg": -0.57,
+     "ours_beat_manager": 13,
+     "ties": 2,
+     "manager_beat_ours": 21,
+     "manager_share_of_optimal": 0.889,
+     "ours_share_of_optimal": 0.885,
+     "decisions": 1021,
+     "decision_accuracy": 0.712,
+     "adjacent_decisions": 175,
+     "adjacent_accuracy": 0.594
+    },
+    "6": {
+     "rosters": 36,
+     "manager_avg": 113.38,
+     "ours_avg": 113.21,
+     "optimal_avg": 129.37,
+     "ours_minus_manager_avg": -0.17,
+     "ours_beat_manager": 11,
+     "ties": 11,
+     "manager_beat_ours": 14,
+     "manager_share_of_optimal": 0.876,
+     "ours_share_of_optimal": 0.875,
+     "decisions": 909,
+     "decision_accuracy": 0.68,
+     "adjacent_decisions": 172,
+     "adjacent_accuracy": 0.552
+    },
+    "7": {
+     "rosters": 36,
+     "manager_avg": 124.17,
+     "ours_avg": 126.62,
+     "optimal_avg": 140.1,
+     "ours_minus_manager_avg": 2.45,
+     "ours_beat_manager": 18,
+     "ties": 8,
+     "manager_beat_ours": 10,
+     "manager_share_of_optimal": 0.886,
+     "ours_share_of_optimal": 0.904,
+     "decisions": 876,
+     "decision_accuracy": 0.694,
+     "adjacent_decisions": 172,
+     "adjacent_accuracy": 0.576
+    },
+    "8": {
+     "rosters": 36,
+     "manager_avg": 122.71,
+     "ours_avg": 120.97,
+     "optimal_avg": 139.76,
+     "ours_minus_manager_avg": -1.74,
+     "ours_beat_manager": 13,
+     "ties": 7,
+     "manager_beat_ours": 16,
+     "manager_share_of_optimal": 0.878,
+     "ours_share_of_optimal": 0.866,
+     "decisions": 910,
+     "decision_accuracy": 0.691,
+     "adjacent_decisions": 167,
+     "adjacent_accuracy": 0.563
+    },
+    "9": {
+     "rosters": 36,
+     "manager_avg": 116.63,
+     "ours_avg": 118.26,
+     "optimal_avg": 137.04,
+     "ours_minus_manager_avg": 1.63,
+     "ours_beat_manager": 15,
+     "ties": 8,
+     "manager_beat_ours": 13,
+     "manager_share_of_optimal": 0.851,
+     "ours_share_of_optimal": 0.863,
+     "decisions": 1020,
+     "decision_accuracy": 0.665,
+     "adjacent_decisions": 179,
+     "adjacent_accuracy": 0.598
+    },
+    "10": {
+     "rosters": 36,
+     "manager_avg": 130.71,
+     "ours_avg": 130.52,
+     "optimal_avg": 146.3,
+     "ours_minus_manager_avg": -0.18,
+     "ours_beat_manager": 15,
+     "ties": 8,
+     "manager_beat_ours": 13,
+     "manager_share_of_optimal": 0.893,
+     "ours_share_of_optimal": 0.892,
+     "decisions": 924,
+     "decision_accuracy": 0.707,
+     "adjacent_decisions": 168,
+     "adjacent_accuracy": 0.619
+    },
+    "11": {
+     "rosters": 36,
+     "manager_avg": 115.4,
+     "ours_avg": 115.83,
+     "optimal_avg": 129.6,
+     "ours_minus_manager_avg": 0.43,
+     "ours_beat_manager": 14,
+     "ties": 7,
+     "manager_beat_ours": 15,
+     "manager_share_of_optimal": 0.89,
+     "ours_share_of_optimal": 0.894,
+     "decisions": 840,
+     "decision_accuracy": 0.701,
+     "adjacent_decisions": 165,
+     "adjacent_accuracy": 0.655
+    },
+    "12": {
+     "rosters": 36,
+     "manager_avg": 130.84,
+     "ours_avg": 131.66,
+     "optimal_avg": 153.0,
+     "ours_minus_manager_avg": 0.81,
+     "ours_beat_manager": 15,
+     "ties": 5,
+     "manager_beat_ours": 16,
+     "manager_share_of_optimal": 0.855,
+     "ours_share_of_optimal": 0.86,
+     "decisions": 1169,
+     "decision_accuracy": 0.721,
+     "adjacent_decisions": 190,
+     "adjacent_accuracy": 0.589
+    }
+   },
+   "by_league": {
+    "Dynasty of Chips": {
+     "rosters": 144,
+     "manager_avg": 136.55,
+     "ours_avg": 134.69,
+     "optimal_avg": 158.54,
+     "ours_minus_manager_avg": -1.86,
+     "ours_beat_manager": 46,
+     "ties": 25,
+     "manager_beat_ours": 73,
+     "manager_share_of_optimal": 0.861,
+     "ours_share_of_optimal": 0.85,
+     "decisions": 6109,
+     "decision_accuracy": 0.717,
+     "adjacent_decisions": 834,
+     "adjacent_accuracy": 0.597
+    },
+    "Narcos": {
+     "rosters": 144,
+     "manager_avg": 135.46,
+     "ours_avg": 135.16,
+     "optimal_avg": 154.96,
+     "ours_minus_manager_avg": -0.3,
+     "ours_beat_manager": 54,
+     "ties": 20,
+     "manager_beat_ours": 70,
+     "manager_share_of_optimal": 0.874,
+     "ours_share_of_optimal": 0.872,
+     "decisions": 4633,
+     "decision_accuracy": 0.696,
+     "adjacent_decisions": 711,
+     "adjacent_accuracy": 0.572
+    },
+    "The Fellowship of the Ring(s)": {
+     "rosters": 144,
+     "manager_avg": 104.47,
+     "ours_avg": 104.74,
+     "optimal_avg": 117.69,
+     "ours_minus_manager_avg": 0.27,
+     "ours_beat_manager": 55,
+     "ties": 34,
+     "manager_beat_ours": 55,
+     "manager_share_of_optimal": 0.888,
+     "ours_share_of_optimal": 0.89,
+     "decisions": 1853,
+     "decision_accuracy": 0.683,
+     "adjacent_decisions": 563,
+     "adjacent_accuracy": 0.593
+    }
+   },
+   "by_confidence_label": {
+    "coin flip": {
+     "n": 1176,
+     "accuracy": 0.542,
+     "mean_stated_probability": 0.514
+    },
+    "lean": {
+     "n": 717,
+     "accuracy": 0.615,
+     "mean_stated_probability": 0.588
+    },
+    "clear": {
+     "n": 176,
+     "accuracy": 0.727,
+     "mean_stated_probability": 0.687
+    },
+    "strong": {
+     "n": 39,
+     "accuracy": 0.846,
+     "mean_stated_probability": 0.804
+    }
+   },
+   "by_slot": {
+    "DEF": {
+     "n": 55,
+     "accuracy": 0.455
+    },
+    "FLEX": {
+     "n": 4711,
+     "accuracy": 0.666
+    },
+    "K": {
+     "n": 27,
+     "accuracy": 0.481
+    },
+    "QB": {
+     "n": 482,
+     "accuracy": 0.658
+    },
+    "RB": {
+     "n": 2024,
+     "accuracy": 0.742
+    },
+    "SUPER_FLEX": {
+     "n": 1104,
+     "accuracy": 0.782
+    },
+    "TE": {
+     "n": 558,
+     "accuracy": 0.643
+    },
+    "WR": {
+     "n": 3634,
+     "accuracy": 0.73
+    }
+   },
+   "manager_disagreed": {
+    "n": 846,
+    "ranking_was_right": 394,
+    "manager_was_right": 452
+   },
+   "designated_starters": {
+    "n": 1613,
+    "ranking_started_designated": 383,
+    "ranking_benched_designated": 1230,
+    "benched_designated_outscored_starter": 305
+   },
+   "zero_point_starters_per_roster_week": {
+    "ours": 0.31,
+    "manager": 0.34
+   },
+   "left_out_by_reason": {
+    "Out on the NFL report": 391,
+    "roster status RES": 591,
+    "roster status EXE": 20,
+    "not resolved to an nflverse player": 17,
+    "roster status CUT": 15,
+    "roster status DEV": 26,
+    "bye": 582
+   },
+   "roster_status_rule": "reserve",
+   "unresolved_players": {}
+  },
+  "gameday": {
+   "overall": {
+    "rosters": 432,
+    "manager_avg": 125.49,
+    "ours_avg": 125.41,
+    "optimal_avg": 143.73,
+    "ours_minus_manager_avg": -0.08,
+    "ours_beat_manager": 163,
+    "ties": 78,
+    "manager_beat_ours": 191,
+    "manager_share_of_optimal": 0.873,
+    "ours_share_of_optimal": 0.873,
+    "decisions": 11767,
+    "decision_accuracy": 0.693,
+    "adjacent_decisions": 2076,
+    "adjacent_accuracy": 0.583
+   },
+   "by_week": {
+    "1": {
+     "rosters": 36,
+     "manager_avg": 135.19,
+     "ours_avg": 126.9,
+     "optimal_avg": 153.33,
+     "ours_minus_manager_avg": -8.29,
+     "ours_beat_manager": 5,
+     "ties": 4,
+     "manager_beat_ours": 27,
+     "manager_share_of_optimal": 0.882,
+     "ours_share_of_optimal": 0.828,
+     "decisions": 1065,
+     "decision_accuracy": 0.683,
+     "adjacent_decisions": 178,
+     "adjacent_accuracy": 0.573
+    },
+    "2": {
+     "rosters": 36,
+     "manager_avg": 121.8,
+     "ours_avg": 122.09,
+     "optimal_avg": 144.08,
+     "ours_minus_manager_avg": 0.29,
+     "ours_beat_manager": 16,
+     "ties": 4,
+     "manager_beat_ours": 16,
+     "manager_share_of_optimal": 0.845,
+     "ours_share_of_optimal": 0.847,
+     "decisions": 1249,
+     "decision_accuracy": 0.69,
+     "adjacent_decisions": 179,
+     "adjacent_accuracy": 0.547
+    },
+    "3": {
+     "rosters": 36,
+     "manager_avg": 132.25,
+     "ours_avg": 127.73,
+     "optimal_avg": 149.09,
+     "ours_minus_manager_avg": -4.52,
+     "ours_beat_manager": 8,
+     "ties": 9,
+     "manager_beat_ours": 19,
+     "manager_share_of_optimal": 0.887,
+     "ours_share_of_optimal": 0.857,
+     "decisions": 1210,
+     "decision_accuracy": 0.721,
+     "adjacent_decisions": 182,
+     "adjacent_accuracy": 0.615
+    },
+    "4": {
+     "rosters": 36,
+     "manager_avg": 129.18,
+     "ours_avg": 133.29,
+     "optimal_avg": 152.73,
+     "ours_minus_manager_avg": 4.12,
+     "ours_beat_manager": 16,
+     "ties": 4,
+     "manager_beat_ours": 16,
+     "manager_share_of_optimal": 0.846,
+     "ours_share_of_optimal": 0.873,
+     "decisions": 1130,
+     "decision_accuracy": 0.73,
+     "adjacent_decisions": 175,
+     "adjacent_accuracy": 0.56
+    },
+    "5": {
+     "rosters": 36,
+     "manager_avg": 133.66,
+     "ours_avg": 133.84,
+     "optimal_avg": 150.36,
+     "ours_minus_manager_avg": 0.17,
+     "ours_beat_manager": 13,
+     "ties": 2,
+     "manager_beat_ours": 21,
+     "manager_share_of_optimal": 0.889,
+     "ours_share_of_optimal": 0.89,
+     "decisions": 938,
+     "decision_accuracy": 0.701,
+     "adjacent_decisions": 171,
+     "adjacent_accuracy": 0.602
+    },
+    "6": {
+     "rosters": 36,
+     "manager_avg": 113.38,
+     "ours_avg": 114.13,
+     "optimal_avg": 129.37,
+     "ours_minus_manager_avg": 0.75,
+     "ours_beat_manager": 12,
+     "ties": 12,
+     "manager_beat_ours": 12,
+     "manager_share_of_optimal": 0.876,
+     "ours_share_of_optimal": 0.882,
+     "decisions": 855,
+     "decision_accuracy": 0.675,
+     "adjacent_decisions": 167,
+     "adjacent_accuracy": 0.545
+    },
+    "7": {
+     "rosters": 36,
+     "manager_avg": 124.17,
+     "ours_avg": 126.92,
+     "optimal_avg": 140.1,
+     "ours_minus_manager_avg": 2.75,
+     "ours_beat_manager": 19,
+     "ties": 8,
+     "manager_beat_ours": 9,
+     "manager_share_of_optimal": 0.886,
+     "ours_share_of_optimal": 0.906,
+     "decisions": 820,
+     "decision_accuracy": 0.679,
+     "adjacent_decisions": 171,
+     "adjacent_accuracy": 0.573
+    },
+    "8": {
+     "rosters": 36,
+     "manager_avg": 122.71,
+     "ours_avg": 120.97,
+     "optimal_avg": 139.76,
+     "ours_minus_manager_avg": -1.74,
+     "ours_beat_manager": 13,
+     "ties": 7,
+     "manager_beat_ours": 16,
+     "manager_share_of_optimal": 0.878,
+     "ours_share_of_optimal": 0.866,
+     "decisions": 836,
+     "decision_accuracy": 0.665,
+     "adjacent_decisions": 164,
+     "adjacent_accuracy": 0.549
+    },
+    "9": {
+     "rosters": 36,
+     "manager_avg": 116.63,
+     "ours_avg": 119.24,
+     "optimal_avg": 137.04,
+     "ours_minus_manager_avg": 2.61,
+     "ours_beat_manager": 16,
+     "ties": 8,
+     "manager_beat_ours": 12,
+     "manager_share_of_optimal": 0.851,
+     "ours_share_of_optimal": 0.87,
+     "decisions": 956,
+     "decision_accuracy": 0.66,
+     "adjacent_decisions": 174,
+     "adjacent_accuracy": 0.575
+    },
+    "10": {
+     "rosters": 36,
+     "manager_avg": 130.71,
+     "ours_avg": 131.7,
+     "optimal_avg": 146.3,
+     "ours_minus_manager_avg": 0.99,
+     "ours_beat_manager": 15,
+     "ties": 8,
+     "manager_beat_ours": 13,
+     "manager_share_of_optimal": 0.893,
+     "ours_share_of_optimal": 0.9,
+     "decisions": 830,
+     "decision_accuracy": 0.686,
+     "adjacent_decisions": 164,
+     "adjacent_accuracy": 0.622
+    },
+    "11": {
+     "rosters": 36,
+     "manager_avg": 115.4,
+     "ours_avg": 116.39,
+     "optimal_avg": 129.6,
+     "ours_minus_manager_avg": 0.99,
+     "ours_beat_manager": 15,
+     "ties": 7,
+     "manager_beat_ours": 14,
+     "manager_share_of_optimal": 0.89,
+     "ours_share_of_optimal": 0.898,
+     "decisions": 776,
+     "decision_accuracy": 0.693,
+     "adjacent_decisions": 162,
+     "adjacent_accuracy": 0.642
+    },
+    "12": {
+     "rosters": 36,
+     "manager_avg": 130.84,
+     "ours_avg": 131.77,
+     "optimal_avg": 153.0,
+     "ours_minus_manager_avg": 0.93,
+     "ours_beat_manager": 15,
+     "ties": 5,
+     "manager_beat_ours": 16,
+     "manager_share_of_optimal": 0.855,
+     "ours_share_of_optimal": 0.861,
+     "decisions": 1102,
+     "decision_accuracy": 0.711,
+     "adjacent_decisions": 189,
+     "adjacent_accuracy": 0.593
+    }
+   },
+   "by_league": {
+    "Dynasty of Chips": {
+     "rosters": 144,
+     "manager_avg": 136.55,
+     "ours_avg": 135.47,
+     "optimal_avg": 158.54,
+     "ours_minus_manager_avg": -1.08,
+     "ours_beat_manager": 50,
+     "ties": 25,
+     "manager_beat_ours": 69,
+     "manager_share_of_optimal": 0.861,
+     "ours_share_of_optimal": 0.854,
+     "decisions": 5638,
+     "decision_accuracy": 0.705,
+     "adjacent_decisions": 822,
+     "adjacent_accuracy": 0.591
+    },
+    "Narcos": {
+     "rosters": 144,
+     "manager_avg": 135.46,
+     "ours_avg": 135.72,
+     "optimal_avg": 154.96,
+     "ours_minus_manager_avg": 0.25,
+     "ours_beat_manager": 57,
+     "ties": 20,
+     "manager_beat_ours": 67,
+     "manager_share_of_optimal": 0.874,
+     "ours_share_of_optimal": 0.876,
+     "decisions": 4379,
+     "decision_accuracy": 0.686,
+     "adjacent_decisions": 706,
+     "adjacent_accuracy": 0.571
+    },
+    "The Fellowship of the Ring(s)": {
+     "rosters": 144,
+     "manager_avg": 104.47,
+     "ours_avg": 105.05,
+     "optimal_avg": 117.69,
+     "ours_minus_manager_avg": 0.59,
+     "ours_beat_manager": 56,
+     "ties": 33,
+     "manager_beat_ours": 55,
+     "manager_share_of_optimal": 0.888,
+     "ours_share_of_optimal": 0.893,
+     "decisions": 1750,
+     "decision_accuracy": 0.671,
+     "adjacent_decisions": 548,
+     "adjacent_accuracy": 0.586
+    }
+   },
+   "by_confidence_label": {
+    "coin flip": {
+     "n": 1176,
+     "accuracy": 0.548,
+     "mean_stated_probability": 0.516
+    },
+    "lean": {
+     "n": 720,
+     "accuracy": 0.61,
+     "mean_stated_probability": 0.588
+    },
+    "clear": {
+     "n": 164,
+     "accuracy": 0.707,
+     "mean_stated_probability": 0.687
+    },
+    "strong": {
+     "n": 16,
+     "accuracy": 0.625,
+     "mean_stated_probability": 0.792
+    }
+   },
+   "by_slot": {
+    "DEF": {
+     "n": 55,
+     "accuracy": 0.455
+    },
+    "FLEX": {
+     "n": 4352,
+     "accuracy": 0.657
+    },
+    "K": {
+     "n": 27,
+     "accuracy": 0.481
+    },
+    "QB": {
+     "n": 468,
+     "accuracy": 0.65
+    },
+    "RB": {
+     "n": 1894,
+     "accuracy": 0.73
+    },
+    "SUPER_FLEX": {
+     "n": 1008,
+     "accuracy": 0.761
+    },
+    "TE": {
+     "n": 531,
+     "accuracy": 0.629
+    },
+    "WR": {
+     "n": 3432,
+     "accuracy": 0.72
+    }
+   },
+   "manager_disagreed": {
+    "n": 791,
+    "ranking_was_right": 366,
+    "manager_was_right": 425
+   },
+   "designated_starters": {
+    "n": 1044,
+    "ranking_started_designated": 243,
+    "ranking_benched_designated": 801,
+    "benched_designated_outscored_starter": 301
+   },
+   "zero_point_starters_per_roster_week": {
+    "ours": 0.23,
+    "manager": 0.34
+   },
+   "left_out_by_reason": {
+    "roster status INA": 240,
+    "Out on the NFL report": 391,
+    "roster status RES": 591,
+    "roster status EXE": 20,
+    "not resolved to an nflverse player": 17,
+    "roster status CUT": 15,
+    "roster status DEV": 26,
+    "bye": 582
+   },
+   "roster_status_rule": "gameday",
+   "unresolved_players": {}
+  }
+ }
+}
