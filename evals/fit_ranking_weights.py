@@ -75,8 +75,20 @@ BASE_FEATURES = ["ppg", "ppg_prior", "target_share", "red_zone_share", "epa_tren
 #                        this week (the "target vacuum"); 0 for quarterbacks
 #   teammate_new_out_share  the same, counting only teammates who had a stat line in one of the previous two weeks
 #                        (a long-absent player's targets are already in everyone's numbers)
+# Expert consensus (2026-12-03). nflverse/dynastyprocess publish FantasyPros' weekly expert-consensus rankings
+# (ECR) per position, scraped about once a week (Fridays) back to 2020, with an id map to GSIS. This is the
+# "what a user would otherwise do" comparison the accuracy write-up said could not be measured without a paid
+# feed, and a candidate feature:
+#   ecr_inv_sqrt         1/sqrt(positional rank) in the latest scrape strictly BEFORE the player's game day and
+#                        after the previous week's last game; 0 when he is not ranked that week
+#   ecr_log              log(100 / rank), floored at 0 -- the same information on a flatter curve
+# A pair is `ecr_covered` when both players' teams have such a scrape (a Thursday game usually has none: the
+# scrape is the day after). --covered-only restricts train and test to those pairs, so every variant in a sweep
+# is scored on the same pairs.
 CANDIDATE_FEATURES = ["opp_pos_allowed_rel", "ppg_last3", "opp_epa_allowed_rel", "snap_pct", "snap_pct_last",
-                      "spread", "team_point_share", "implied_share", "teammate_out_share", "teammate_new_out_share"]
+                      "spread", "team_point_share", "implied_share", "teammate_out_share", "teammate_new_out_share",
+                      "ecr_inv_sqrt", "ecr_log"]
+ECR_PAGES = {"weekly-qb": "QB", "weekly-rb": "RB", "weekly-wr": "WR", "weekly-te": "TE"}
 FEATURES = list(BASE_FEATURES)
 # --blend K replaces ppg/ppg_prior with one shrunk estimate: (games*ppg + K*ppg_prior)/(games+K) -- K prior-season
 # "pseudo-games", so one big week early in the season doesn't read like a season's average. With no prior season the
@@ -145,6 +157,8 @@ def features_for(row: dict | None, proxy: dict | None, prior: dict | None, extra
         "implied_share": extra.get("implied_share"),
         "teammate_out_share": extra.get("teammate_out_share"),
         "teammate_new_out_share": extra.get("teammate_new_out_share"),
+        "ecr_inv_sqrt": extra.get("ecr_inv_sqrt"),
+        "ecr_log": extra.get("ecr_log"),
     }
     return [float(vals[f]) if vals[f] is not None else 0.0 for f in FEATURES]
 
@@ -227,9 +241,74 @@ def team_features(pid: str, position: str | None, row: dict, proxy: dict | None,
             "teammate_new_out_share": ctx["new_out_share"].get(team, 0.0) if vacuum else None}
 
 
+_ECR: pl.DataFrame | None = None
+
+
+def ecr_scrapes() -> pl.DataFrame:
+    """Every weekly positional ECR scrape: scrape_date (date), player_id
+    (GSIS), position, rank (1 = the consensus top player at the position in
+    that scrape). Network, once per process."""
+    global _ECR
+    if _ECR is None:
+        import nflreadpy as nfl
+
+        ids = nfl.load_ff_playerids().select(pl.col("fantasypros_id").cast(pl.Utf8).alias("id"), pl.col("gsis_id").alias("player_id")).drop_nulls()
+        raw = nfl.load_ff_rankings("all").filter(pl.col("page_type").is_in(list(ECR_PAGES)))
+        _ECR = (
+            raw.select(pl.col("scrape_date").cast(pl.Utf8).str.to_date().alias("scrape_date"), pl.col("page_type"),
+                       pl.col("id").cast(pl.Utf8), pl.col("ecr").cast(pl.Float64))
+            .drop_nulls()
+            .with_columns(pl.col("ecr").rank("ordinal").over("scrape_date", "page_type").alias("rank"))
+            .join(ids, on="id", how="inner")
+            .select("scrape_date", "player_id", "page_type", "rank")
+        )
+    return _ECR
+
+
+def ecr_for_week(scrapes: pl.DataFrame, schedules: pl.DataFrame, season: int, week: int) -> tuple[dict[str, dict[str, int]], dict[str, str]]:
+    """({scrape date: {player_id: rank}}, {team: the scrape date to use}) for
+    one week. A team's scrape is the latest one strictly before its game day
+    and strictly after the previous week's last game day, so nothing in it
+    postdates the kickoff it is used for; a team with no such scrape is
+    absent from the second dict."""
+    from datetime import date as _date
+
+    reg = schedules.filter((pl.col("season") == season) & (pl.col("game_type") == "REG"))
+    this = reg.filter(pl.col("week") == week)
+    if this.is_empty():
+        return {}, {}
+    day = lambda v: v if isinstance(v, _date) else _date.fromisoformat(str(v)[:10])  # noqa: E731
+    game_day: dict[str, _date] = {}
+    for g in this.select("gameday", "home_team", "away_team").to_dicts():
+        game_day[g["home_team"]] = game_day[g["away_team"]] = day(g["gameday"])
+    prev = reg.filter(pl.col("week") == week - 1)
+    floor = max((day(v) for v in prev["gameday"].to_list()), default=_date(season, 8, 1))
+    dates = sorted(d for d in scrapes["scrape_date"].unique().to_list() if floor < d < max(game_day.values()))
+    by_date = {str(d): {r["player_id"]: int(r["rank"]) for r in scrapes.filter(pl.col("scrape_date") == d).to_dicts()} for d in dates}
+    team_scrape = {}
+    for team, g in game_day.items():
+        usable = [d for d in dates if d < g]
+        if usable:
+            team_scrape[team] = str(usable[-1])
+    return by_date, team_scrape
+
+
+def ecr_features(pid: str, team: str | None, by_date: dict, team_scrape: dict) -> dict:
+    import math
+
+    scrape = team_scrape.get(team or "")
+    if scrape is None:
+        return {"ecr_inv_sqrt": None, "ecr_log": None, "_ecr_covered": False}
+    rank = by_date[scrape].get(pid)
+    if rank is None:
+        return {"ecr_inv_sqrt": 0.0, "ecr_log": 0.0, "_ecr_covered": True}
+    return {"ecr_inv_sqrt": 1 / math.sqrt(rank), "ecr_log": max(0.0, math.log(100 / rank)), "_ecr_covered": True}
+
+
 def build_pairs(season: int, weeks: range, seed: int = 0) -> list[dict]:
     """All the as-of features + outcomes for one season, as pairs."""
     pbp = nflverse.fetch_pbp(season)
+    scrapes = ecr_scrapes() if any(f.startswith("ecr") for f in FEATURES) else None
     injuries = None
     if any(f.startswith("teammate") for f in FEATURES):
         from src.signals import availability
@@ -263,6 +342,8 @@ def build_pairs(season: int, weeks: range, seed: int = 0) -> list[dict]:
             if injuries is not None else set()
         recent_ids = set(weekly.filter(pl.col("week").is_in([week - 1, week - 2]))["player_id"].to_list())
         tctx = team_context(rows, proxy, out_ids, recent_ids)
+        ecr_by_date, ecr_team_scrape = ecr_for_week(scrapes, schedules, season, week) if scrapes is not None else ({}, {})
+        team_this_week = {r["player_id"]: r["team"] for r in stats.filter(pl.col("week") == week).select("player_id", "team").to_dicts()}
 
         def extra_for(pid: str) -> dict:
             row = rows.get(pid) or {}
@@ -278,7 +359,9 @@ def build_pairs(season: int, weeks: range, seed: int = 0) -> list[dict]:
                 if d is not None and m is not None:
                     epa_rel = d - m
             return {"opp_pos_allowed_rel": rel, "ppg_last3": (last3.get(pid) or {}).get("ppg_last"), "opp_epa_allowed_rel": epa_rel,
-                    **(snap.get(pid) or {}), **team_features(pid, pos, row, proxy.get(pid), tctx, out_ids)}
+                    **(snap.get(pid) or {}), **team_features(pid, pos, row, proxy.get(pid), tctx, out_ids),
+                    # The team he actually played for this week decides which scrape predates his kickoff.
+                    **(ecr_features(pid, team_this_week.get(pid) or row.get("team"), ecr_by_date, ecr_team_scrape) if scrapes is not None else {})}
         actual = {r["player_id"]: r["points"] for r in weekly.filter(pl.col("week") == week).to_dicts()}
         by_pos: dict[str, list[str]] = {}
         for pid, pts in actual.items():
@@ -290,13 +373,15 @@ def build_pairs(season: int, weeks: range, seed: int = 0) -> list[dict]:
             all_pairs = [(a, b) for i, a in enumerate(pids) for b in pids[i + 1:] if actual[a] != actual[b]]
             rng.shuffle(all_pairs)
             for a, b in all_pairs[:PAIRS_PER_GROUP]:
-                fa = features_for(rows.get(a), proxy.get(a), prior.get(a), extra_for(a), positions.get(a))
-                fb = features_for(rows.get(b), proxy.get(b), prior.get(b), extra_for(b), positions.get(b))
+                ea, eb = extra_for(a), extra_for(b)
+                fa = features_for(rows.get(a), proxy.get(a), prior.get(a), ea, positions.get(a))
+                fb = features_for(rows.get(b), proxy.get(b), prior.get(b), eb, positions.get(b))
                 changed = any((proxy.get(p) or {}).get("team") and (prior.get(p) or {}).get("team")
                               and proxy[p]["team"] != prior[p]["team"] for p in (a, b))
                 pairs.append({"season": season, "week": week, "position": pos, "x": [p - q for p, q in zip(fa, fb)],
                               "y": 1 if actual[a] > actual[b] else 0, "gap": abs(actual[a] - actual[b]),
-                              "fa": fa, "fb": fb, "team_change": changed})
+                              "fa": fa, "fb": fb, "team_change": changed,
+                              "ecr_covered": bool(ea.get("_ecr_covered") and eb.get("_ecr_covered"))})
     return pairs
 
 
@@ -482,6 +567,10 @@ def sweep(args) -> None:
 
     train = [p for s in args.train for p in pairs_for(s)]
     test = [p for s in args.test for p in pairs_for(s)]
+    all_test = len(test)
+    if args.covered_only:
+        train = [p for p in train if p.get("ecr_covered")]
+        test = [p for p in test if p.get("ecr_covered")]
     variants: dict[str, list[str]] = {"base": list(BASE_FEATURES)}
     for f in args.extra:
         variants[f"+{f}"] = list(BASE_FEATURES) + [f]
@@ -491,6 +580,13 @@ def sweep(args) -> None:
     for name, use in variants.items():
         w, acc = _fit_and_score(_columns(train, built, use), _columns(test, built, use))
         results[name] = {"features": use, "weights": {f: round(float(v), 4) for f, v in zip(use, w)}, "test": acc}
+    if "ecr_inv_sqrt" in built:
+        # The consensus on its own, no fit: whoever the experts rank higher at the position. A pair they do not
+        # separate (both unranked) is undecided, as everywhere in accuracy().
+        i = built.index("ecr_inv_sqrt")
+        results["expert consensus alone"] = {"features": ["ecr_inv_sqrt"], "test": accuracy(test, lambda f: f[i])}
+        j = built.index("ppg")
+        results["points per game alone"] = {"features": ["ppg"], "test": accuracy(test, lambda f: f[j])}
     if args.gbm:
         results["boosted trees, base"] = {"features": list(BASE_FEATURES),
                                           "test": gbm_accuracy(_columns(train, built, BASE_FEATURES), _columns(test, built, BASE_FEATURES))}
@@ -500,6 +596,7 @@ def sweep(args) -> None:
     n = results["base"]["test"]["scored"]
     report = {"date": date.today().isoformat(), "train_seasons": args.train, "test_seasons": args.test, "weeks": list(args.weeks),
               "blend_k": BLEND_K, "team_change_k": TEAM_CHANGE_K, "train_pairs": len(train), "test_pairs": len(test),
+              "covered_only": bool(args.covered_only), "test_pairs_before_coverage_filter": all_test,
               "standard_error_points": round(100 * (0.25 / n) ** 0.5, 2) if n else None, "variants": results}
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     out = RESULTS_DIR / f"{report['date']}_ranking_sweep{('_' + args.tag) if args.tag else ''}.json"
@@ -518,6 +615,8 @@ def main() -> None:
     parser.add_argument("--gbm", action="store_true", help="with --sweep: also score gradient-boosted trees (Step 4)")
     parser.add_argument("--cache-dir", default=None, help="with --sweep: keep each season's built pairs here so a rerun is free")
     parser.add_argument("--tag", default="", help="with --sweep: suffix for the results file name")
+    parser.add_argument("--covered-only", action="store_true",
+                        help="with --sweep and an ecr_* candidate: keep only pairs where both players have a consensus scrape before kickoff")
     parser.add_argument("--train", type=int, nargs="+", default=[2023])
     parser.add_argument("--test", type=int, nargs="+", default=[2024])
     parser.add_argument("--weeks", type=int, nargs=2, default=[2, 18], help="as-of weeks to use (inclusive)")

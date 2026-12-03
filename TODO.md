@@ -1590,7 +1590,8 @@ fantasy-relevant that week.
    matter plus calibrated confidence -- and a comparison to what a
    user would otherwise do (last season's ppg: 58%; a consensus
    projection, which we can't measure historically without a paid
-   feed).
+   feed -- **wrong, measured 2026-12-03: expert consensus 62.0% to our
+   61.1% on the same pairs; see that entry**).
 
 **Plan, in order. Each step is measured on the free offline harness
 before it ships; nothing goes into the product on a hunch.**
@@ -2718,9 +2719,11 @@ its own process passes, which is what CI's Linux run does not need.
 - [ ] The "before" numbers were taken during a refresh cycle and the
       "after" ones were not; time the reports once more while
       `/api/health` shows `cycle_in_progress: true`.
-- [ ] `rank_players` and the waiver pool now see Sleeper's tag for
+- [x] `rank_players` and the waiver pool now see Sleeper's tag for
       suffix-name players; a real-model check on the hosted app with one
       such injured player ("Brian Thomas Jr.") is still worth a look.
+      **Done 2026-12-03 with Tyrone Tracy Jr. (IR) -- and it found Chat
+      down; see the next two entries.**
 - [ ] The suite's single-process stall on macOS 12 (chromadb's Rust
       client / onnxruntime session start after several hundred clients in
       one process): not investigated past "per-file passes".
@@ -2777,6 +2780,69 @@ below once deployed.
       secret away if Rohan wants the stronger model; the agent follows
       `rank_players` on every dilemma, so the gain would be in prose and
       in multi-step questions, not in decision accuracy.
+
+## Expert consensus measured: 62.0% to our 61.1% on the same pairs (2026-12-03)
+
+The 09-21 accuracy write-up said the comparison a user cares about -- "a
+consensus projection" -- "can't be measured historically without a paid
+feed". It can. nflverse (dynastyprocess) publishes FantasyPros' weekly
+expert-consensus rankings per position, scraped about once a week (Fridays)
+back to 2020, with an id map to GSIS (`nflreadpy.load_ff_rankings("all")`,
+`load_ff_playerids()`; 394 of 396 rows of one scrape map).
+
+`fit_ranking_weights.py --sweep --covered-only --with ecr_inv_sqrt ecr_log`.
+A player's consensus rank is taken from the latest scrape strictly before
+his game day and after the previous week's last game; a pair is scored only
+when both players have one (a Thursday game usually has none), so every
+row below is the same 29,024 held-out 2024+2025 pairs (of 38,957; standard
+error 0.29). Train 2023.
+
+| scorer | held-out | 2024 | 2025 | gap 10+ |
+|---|---|---|---|---|
+| expert consensus alone (higher-ranked player) | **62.0%** | 62.7% | 61.4% | 74.7% |
+| our ranking (the shipped score) | **61.1%** | 62.7% | 59.7% | 72.4% |
+| our ranking + consensus rank, log form | 61.6% | 62.5% | 60.8% | 74.1% |
+| our ranking + consensus rank, 1/sqrt form | 61.3% | 62.6% | 60.2% | 73.0% |
+| points per game alone | 60.9% | 62.4% | 59.5% | 71.7% |
+
+**What it says.**
+- The experts are 0.9 points better than the ranking overall: level in
+  2024, 1.7 ahead in 2025. Nobody is far above 62%: on same-position
+  pairs where both players were fantasy-relevant, that is roughly what
+  public information buys. This is the honest answer to "is our reasoning
+  just not good enough" -- it is within a point of the published expert
+  consensus, and the consensus is not much better than points per game.
+- **Not adopted as a feature.** The gate is a gain on both held-out
+  seasons; the blend is -0.2 in 2024 and +1.1 in 2025, and it scores
+  below the consensus alone. Two further reasons it would be Rohan's call
+  even with a clean gain: it is FantasyPros' data republished by a third
+  party (fine for a benchmark, a licensing question for a product
+  feature), and it changes what the product is -- "our signals" becomes
+  "the consensus plus our signals".
+- Limits: the consensus pages for RB/WR/TE are full-PPR and the harness
+  scores half-PPR; Thursday games are outside the comparison; the weekly
+  scrape is Friday, so it has that week's practice reports, which the
+  harness's own features do not use (the product's availability discount
+  is applied outside the fitted score).
+
+Results: `evals/results/2026-12-03_ranking_sweep_expert_consensus.json`.
+Test: `test_a_consensus_scrape_is_used_only_for_games_that_kick_off_after_it`.
+
+**Chat fix, production check (v24, 0.5.8).** `/api/health`: `chat:
+{model: claude-sonnet-5-5, last_failure: null}`. One real question on the
+hosted app, "Should I start Tyrone Tracy Jr. or Ollie Gordon II at RB this
+week?": 200 in 6.7 s; the answer says Sleeper lists Tracy on IR (the
+suffix-name join from 12-02, now seen working live with the real model),
+gives Gordon's Questionable base rate and his Sunday kickoff. That closes
+the 12-02 "real-model check with one such injured player" item.
+
+- [ ] If Rohan wants the consensus in the product: decide the licensing
+      question first; then `load_ff_rankings("week")` (refreshed daily,
+      carries projected points) is the live source, and the first use that
+      needs no fit is showing it next to our verdict ("experts: RB14") and
+      flagging disagreements.
+- [ ] Where the experts beat the ranking in 2025 (QB 62.0 vs 60.3) is the
+      place to look for what they know that the features do not.
 
 ## Phase 4: Stretch (optional — not a blocker for Phase 5)
 - [ ] Derived coverage classification (Big Data Bowl tracking data)

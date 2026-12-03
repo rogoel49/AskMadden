@@ -290,3 +290,31 @@ def test_the_retrospective_leaves_a_slot_open_when_nobody_eligible_is_left():
                       "source_season": 2026, "source_as_of_week": 4, "unit": True}}
     started, decisions, open_slots = retro.fill_by_ranking([kicker], {"K": 1, "FLEX": 1})
     assert [c["name"] for c in started] == ["Some Kicker"] and decisions == [] and open_slots == 1
+
+
+# ---- the harness: expert consensus is only ever read from before kickoff ----
+
+
+def test_a_consensus_scrape_is_used_only_for_games_that_kick_off_after_it():
+    from datetime import date
+
+    schedules = pl.DataFrame([
+        {"season": 2024, "week": 4, "game_type": "REG", "gameday": "2024-09-30", "home_team": "DET", "away_team": "SEA"},  # last game of week 4 (Monday)
+        {"season": 2024, "week": 5, "game_type": "REG", "gameday": "2024-10-03", "home_team": "ATL", "away_team": "TB"},   # Thursday
+        {"season": 2024, "week": 5, "game_type": "REG", "gameday": "2024-10-06", "home_team": "DAL", "away_team": "PIT"},  # Sunday
+    ])
+    scrapes = pl.DataFrame([
+        {"scrape_date": date(2024, 9, 27), "player_id": "a", "page_type": "weekly-rb", "rank": 9},   # last week's scrape
+        {"scrape_date": date(2024, 10, 4), "player_id": "a", "page_type": "weekly-rb", "rank": 2},   # Friday of week 5
+        {"scrape_date": date(2024, 10, 4), "player_id": "b", "page_type": "weekly-rb", "rank": 30},
+        {"scrape_date": date(2024, 10, 6), "player_id": "a", "page_type": "weekly-rb", "rank": 1},   # game day itself: too late
+    ])
+    by_date, team_scrape = fit.ecr_for_week(scrapes, schedules, 2024, 5)
+    assert team_scrape == {"DAL": "2024-10-04", "PIT": "2024-10-04"}, "the Thursday teams have no scrape that predates their game"
+    assert set(by_date) == {"2024-10-04"}, "last week's scrape and the game-day one are never read"
+
+    a = fit.ecr_features("a", "DAL", by_date, team_scrape)
+    assert a["_ecr_covered"] and a["ecr_inv_sqrt"] == 1 / 2 ** 0.5 and a["ecr_log"] > fit.ecr_features("b", "PIT", by_date, team_scrape)["ecr_log"]
+    unranked = fit.ecr_features("nobody", "DAL", by_date, team_scrape)
+    assert unranked == {"ecr_inv_sqrt": 0.0, "ecr_log": 0.0, "_ecr_covered": True}, "covered but unranked is the bottom, not missing"
+    assert fit.ecr_features("a", "ATL", by_date, team_scrape)["_ecr_covered"] is False
