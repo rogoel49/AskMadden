@@ -2708,9 +2708,16 @@ its own process passes, which is what CI's Linux run does not need.
       prior (rookies, role changes, depth-chart moves) is the missing
       input. Sleeper's depth chart is the free candidate; needs a
       week-1-only harness, since the fit starts at week 2.
-- [ ] Time the three reports in production after deploy, in and out of a
-      refresh cycle; build the per-cycle report cache only if they are
-      still slow.
+- [x] Time the three reports in production after deploy. **Deployed as
+      v23 (0.5.7) on 2026-12-02; same league, no cycle running: start_sit
+      4.0 s on the first call after the restart and 0.4 s after, drop
+      0.45-0.5 s, waiver_pickups 0.2 s, roster 0.13 s (before, during a
+      cycle: 130 s / 152 s / 16 s / 2.7 s). The report cache is not
+      needed. "Michael Penix Jr." now carries Sleeper's depth chart and
+      id in the live waiver list.**
+- [ ] The "before" numbers were taken during a refresh cycle and the
+      "after" ones were not; time the reports once more while
+      `/api/health` shows `cycle_in_progress: true`.
 - [ ] `rank_players` and the waiver pool now see Sleeper's tag for
       suffix-name players; a real-model check on the hosted app with one
       such injured player ("Brian Thomas Jr.") is still worth a look.
