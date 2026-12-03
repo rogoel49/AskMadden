@@ -226,6 +226,16 @@ class Storage:
                  json.dumps(detail, default=str) if detail is not None else None),
             )
 
+    def last_event(self, kind: str) -> dict | None:
+        """The most recent event of one kind as {ts, detail}, or None."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT ts, detail FROM events WHERE kind = ? ORDER BY ts DESC LIMIT 1", (kind,)).fetchone()
+        if row is None:
+            return None
+        detail = json.loads(row["detail"]) if row["detail"] else {}
+        # No question text and no user here: /api/health is public.
+        return {"at": row["ts"], "error": detail.get("error"), "status": detail.get("status")}
+
     def usage_stats(self, days: int = 30, recent: int = 50) -> dict:
         """Everything the /stats page shows: users, sessions and chats by
         day, events by kind, and the most recent chat questions."""
@@ -246,6 +256,16 @@ class Storage:
                     "SELECT ts, username, league_id, detail FROM events WHERE kind = 'chat' ORDER BY id DESC LIMIT ?", recent),
                 "recent_events": q("SELECT ts, username, league_id, kind, detail FROM events ORDER BY id DESC LIMIT ?", recent),
             }
+
+    def refund_query(self, username: str, day: str | None = None) -> None:
+        """Give back one counted query -- for a chat that failed before the
+        model produced anything (the model API was down or the model was
+        retired): the user did not get an answer, so it does not count."""
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE query_counts SET count = count - 1 WHERE username = ? AND day = ? AND count > 0",
+                (_norm_username(username), day or _today()),
+            )
 
     def record_query(self, username: str, cap: int, day: str | None = None) -> int:
         """Count one Claude-backed query against username's daily cap and

@@ -102,6 +102,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+import anthropic
 import requests
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, RedirectResponse
@@ -162,7 +163,7 @@ async def _lifespan(_app: FastAPI):
         _refresh_thread = None
 
 
-app = FastAPI(title="Ask Madden API", version="0.5.7", lifespan=_lifespan)
+app = FastAPI(title="Ask Madden API", version="0.5.8", lifespan=_lifespan)
 
 # One canonical host. The page's remember-me token lives in the browser's
 # storage, which is per origin: a login on www.askmadden.com is invisible
@@ -357,8 +358,15 @@ th,td{{text-align:left;padding:5px 8px;border-bottom:1px solid #222831;vertical-
     return HTMLResponse(html)
 
 
+def _last_chat_failure(storage: Storage) -> dict | None:
+    try:
+        return storage.last_event("chat_failed")
+    except Exception:  # noqa: BLE001 -- health must answer even if the database cannot
+        return None
+
+
 @app.get("/api/health")
-def health() -> dict:
+def health(storage: Storage = Depends(get_storage)) -> dict:
     """Process is up -> 200, always. The refresh summary is informational:
     a host's health check must not restart a perfectly good server because
     nflverse was down for a cycle."""
@@ -383,6 +391,9 @@ def health() -> dict:
             "consecutive_failures": status.get("consecutive_failures"),
             "next_run_after": status.get("next_run_after"),
         },
+        # The model Chat calls, and when the last chat failed at the model API (None = none on record). A
+        # retired model id took Chat down for three days without anything on this endpoint changing.
+        "chat": {"model": recommend.DEFAULT_MODEL, "last_failure": _last_chat_failure(storage)},
     }
 
 
@@ -533,18 +544,42 @@ def chat(
         raise HTTPException(status_code=429, detail=str(e)) from e
     storage.record_query(GLOBAL_CAP_USERNAME, global_cap + 1)  # +1: the read above already admitted this one
 
-    result = recommend.recommend(
-        body.question,
-        config.league_id,
-        messages=body.messages,
-        raw_dir=config.raw_dir,
-        persist_dir=config.persist_dir,
-        season=body.season,
-        as_of_week=body.as_of_week,
-        client=client,
-        roster_id=session["roster_id"],
-        count_games_played_this_week=True,
-    )
+    try:
+        result = recommend.recommend(
+            body.question,
+            config.league_id,
+            messages=body.messages,
+            raw_dir=config.raw_dir,
+            persist_dir=config.persist_dir,
+            season=body.season,
+            as_of_week=body.as_of_week,
+            client=client,
+            roster_id=session["roster_id"],
+            count_games_played_this_week=True,
+        )
+    except anthropic.APIError as e:
+        # The model API failed: the model id was retired (2026-11-30, three
+        # days of bare 500s), the key is out of credit, a rate limit, an
+        # outage. The user gets a sentence instead of "500 Internal Server
+        # Error", the failed question is not counted against anyone's cap,
+        # and the event is recorded so the stats page shows it happening.
+        storage.refund_query(session["username"])
+        storage.refund_query(GLOBAL_CAP_USERNAME)
+        status = getattr(e, "status_code", None)
+        storage.record_event(
+            "chat_failed", session["username"], config.league_id,
+            {"question": body.question, "error": type(e).__name__, "status": status, "message": str(e)[:300]},
+        )
+        busy = isinstance(e, anthropic.RateLimitError) or (status is not None and status >= 500) or isinstance(e, anthropic.APIConnectionError)
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Chat is busy right now -- try again in a minute. This question was not counted against your daily limit."
+                if busy else
+                "Chat is unavailable right now because of a problem on our side, not with your question. "
+                "It was not counted against your daily limit. The Feed, Moves and Roster tabs still work."
+            ),
+        ) from e
     # Phase 6: whenever this turn compared players via the points proxy
     # (any get_league_rosters call), the caveat is attached here,
     # deterministically -- the first live trade answer used the numbers

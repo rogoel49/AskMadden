@@ -2725,6 +2725,59 @@ its own process passes, which is what CI's Linux run does not need.
       client / onnxruntime session start after several hundred clients in
       one process): not investigated past "per-file passes".
 
+## Fixed: Chat was down for three days -- the model it called was retired (2026-12-03)
+
+**Symptom.** A check of the hosted app's chat (the open "real-model check
+with a suffix-name player" item) got a 500 in 0.47 s. Every chat from
+every user had been failing the same way since 2026-11-30.
+
+**RCA.** `recommend.py` pinned `claude-sonnet-4-5-20250929`. Anthropic
+retired that model on 2026-11-30; the API answers a retired id with a 404
+(`model: ... was not found. It was retired on 2026-11-30`), `recommend()`
+did not catch it, and FastAPI turned it into a bare 500 -- the page showed
+"500 Internal Server Error". Nothing noticed for three days because (a)
+`/api/health` reported only the data refresh, which was fine, (b) the Feed,
+Moves and Roster tabs do not call the model, and (c) the 12-02 deploy was
+verified on reports only. Not caused by that deploy: v22 failed the same
+way. A failed chat also still counted against the user's daily limit.
+
+**Fix.**
+- Model: `claude-sonnet-5-5`, the current Sonnet (same tier Rohan chose;
+  $2 / $10 per million tokens against the old model's $3 / $15).
+  `ASKMADDEN_MODEL` still overrides it, and an empty value (how
+  `.env.example` ships it) no longer becomes the model name.
+- Request shape for a model whose thinking is always on: `max_tokens`
+  1,024 -> 16,000 (thinking counts toward it), `output_config.effort`
+  explicit (`ASKMADDEN_EFFORT`, default `medium`). The call never sent
+  `temperature`, `tool_choice` or `thinking`, all of which this model
+  rejects.
+- The real client goes through the beta endpoint with the server-side
+  refusal fallback (`fallbacks: "default"`); a `refusal` or `max_tokens`
+  stop is returned as an answer the page can show (`error` set, history
+  handed back as it was before the question).
+- `/api/chat` catches `anthropic.APIError`: 503 with a sentence (busy vs.
+  "a problem on our side"), the question refunded for the user and the
+  global cap (`Storage.refund_query`), and a `chat_failed` event.
+- `/api/health` now has `chat: {model, last_failure}` (`{at, error,
+  status}` only -- the endpoint is public).
+
+**Validated.** Two real turns locally against the new model (4.5 s for the
+first; a follow-up with the history round-tripped through the API's JSON
+form): `rank_players` called, verdict with its confidence, no error.
+`tests/test_chat_model_and_failures.py` (5). Production check recorded
+below once deployed.
+
+- [ ] Nothing alerts when Chat breaks. `last_failure` on `/api/health`
+      makes it visible to anyone who looks; an alert (email or a push to
+      Rohan's phone on the first `chat_failed` of a day) is the real fix.
+- [ ] Per-chat cost on the new model has not been measured; thinking is
+      billed as output. Read `usage` on a day of real traffic and decide
+      whether `ASKMADDEN_EFFORT=low` holds quality.
+- [ ] Opus 5.5 (`ASKMADDEN_MODEL=claude-opus-5-5`, $4 / $20) is a Fly
+      secret away if Rohan wants the stronger model; the agent follows
+      `rank_players` on every dilemma, so the gain would be in prose and
+      in multi-step questions, not in decision accuracy.
+
 ## Phase 4: Stretch (optional — not a blocker for Phase 5)
 - [ ] Derived coverage classification (Big Data Bowl tracking data)
 - [ ] Discord bot wrapper
