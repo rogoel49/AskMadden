@@ -498,6 +498,16 @@ or monetized, it needs to genuinely work for more than one league.
   week 1. On this Mac run the tests one file per process (the single-
   process run stalls in chromadb's native start-up). See TODO.md's
   "Slow reports, the suffix join..." entry.
+- Chat outage, 2026-11-30 to 12-03: the pinned chat model
+  (`claude-sonnet-4-5-20250929`) was retired and every `/api/chat` call
+  500'd for three days unnoticed. Chat now calls `claude-sonnet-5-5`
+  (`recommend.DEFAULT_MODEL`, override `ASKMADDEN_MODEL`; effort via
+  `ASKMADDEN_EFFORT`, default medium; `max_tokens` 16,000 because thinking
+  counts toward it). Model-API failures are a 503 with a sentence,
+  refunded and recorded as `chat_failed`; `/api/health` carries
+  `chat.model` and `chat.last_failure`. **After any deploy, check Chat
+  with one real question, not only the reports.** See TODO.md's "Fixed:
+  Chat was down for three days" entry.
 - Phase 7 (coaching-scheme fit signal): not started, backlog. Sequenced
   after Phase 6 — a real signal (Tier 1: a "new offensive coordinator
   this season" fact; Tier 2: an eval-gated, explicitly-labeled scheme-fit

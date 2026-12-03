@@ -80,7 +80,25 @@ from src.reasoning import ranking
 from src.reasoning.league import LeagueConfig, load_league
 from src.reasoning.ranking import SIGNALS_DIR
 
-DEFAULT_MODEL = os.environ.get("ASKMADDEN_MODEL", "claude-sonnet-4-5-20250929")
+# The chat model. 2026-12-03: this was pinned to claude-sonnet-4-5-20250929,
+# which Anthropic retired on 2026-11-30 -- every /api/chat call then failed
+# with a 404 from the API (an unhandled 500 to the user) for three days
+# before anyone looked. The id below is the current Sonnet, written without
+# a date suffix (current ids have none). `or`, not a .get() default: an
+# ASKMADDEN_MODEL that is set but empty (as .env.example ships it) must
+# not become the model name.
+DEFAULT_MODEL = os.environ.get("ASKMADDEN_MODEL") or "claude-sonnet-5-5"
+# How hard the model thinks before answering (low | medium | high | xhigh |
+# max). Thinking is always on for this model and is billed as output;
+# medium is Anthropic's suggested starting point for multistep tool use.
+DEFAULT_EFFORT = os.environ.get("ASKMADDEN_EFFORT") or "medium"
+# Thinking counts toward max_tokens even though its text is not returned, so
+# the 1,024 that was enough for Sonnet 4.5's short answers would now cut a
+# turn off mid-thought. This is a ceiling, not a target.
+MAX_OUTPUT_TOKENS = 16000
+# If the model's safety classifiers decline a request, the API re-runs it on
+# a fallback model inside the same call instead of returning a bare refusal.
+REFUSAL_FALLBACK_BETA = "server-side-fallback-2026-07-01"
 MAX_TOOL_TURNS = 8
 
 _DOTENV_LOADED = False
@@ -835,6 +853,17 @@ def _tool_get_league_rosters(tool_input: dict, ctx: RecommendContext) -> dict:
     }
 
 
+def _create_message(client: Any, **request: Any) -> Any:
+    """One model call. The real client goes through the beta endpoint so
+    the server-side refusal fallback applies; a client without a `beta`
+    namespace (the scripted fakes in the tests) gets the same request on
+    the plain endpoint."""
+    beta = getattr(client, "beta", None)
+    if beta is not None:
+        return beta.messages.create(betas=[REFUSAL_FALLBACK_BETA], fallbacks="default", **request)
+    return client.messages.create(**request)
+
+
 def resolve_named_player(name: str, ctx: RecommendContext, position: str | None = None, team: str | None = None):
     """player_index.resolve_player(), plus one deterministic tie-break:
     an ambiguous name whose candidates include exactly one player whose
@@ -1529,6 +1558,7 @@ def recommend(
         {"name": league.name}, scoring_settings, season, as_of_week, league_type=league.league_type
     )
     messages = list(messages) if messages else []
+    history_len = len(messages)  # the conversation before this question, to fall back to if the turn fails
     messages.append({"role": "user", "content": question})
     tool_calls: list[dict] = []
 
@@ -1542,13 +1572,35 @@ def recommend(
     cached_system = [{"type": "text", "text": system_prompt, "cache_control": {"type": "ephemeral"}}]
     cached_tools = [*TOOLS[:-1], {**TOOLS[-1], "cache_control": {"type": "ephemeral"}}]
     for _ in range(max_turns):
-        response = client.messages.create(
+        response = _create_message(
+            client,
             model=model,
-            max_tokens=1024,
+            max_tokens=MAX_OUTPUT_TOKENS,
+            output_config={"effort": DEFAULT_EFFORT},
             system=cached_system,
             tools=cached_tools,
             messages=messages,
         )
+        stop_reason = getattr(response, "stop_reason", None)
+        if stop_reason in ("refusal", "max_tokens"):
+            # Neither is an answer. A refusal has nothing usable in it; a
+            # turn cut off at the token ceiling may hold half a tool call.
+            # The conversation is handed back as it was before this
+            # question, so it stays valid to continue from.
+            messages = messages[:history_len]
+            return RecommendResult(
+                recommendation=(
+                    "I can't answer that one." if stop_reason == "refusal"
+                    else "That answer ran too long to finish. Try asking about fewer players at once."
+                ),
+                reasoning=None,
+                player_id=None,
+                tool_calls=tool_calls,
+                messages=messages,
+                error="refusal" if stop_reason == "refusal" else "max_tokens",
+                league_id=league.league_id,
+                roster_id=ctx.roster_id,
+            ).to_dict()
         messages.append({"role": "assistant", "content": response.content})
 
         tool_uses = [block for block in response.content if block.type == "tool_use"]

@@ -5,6 +5,7 @@
 # Env vars the server reads (set them on the host; there is no .env here):
 #   ANTHROPIC_API_KEY                 required -- chat (recommend()) is Claude-backed
 #   ASKMADDEN_MODEL                   optional -- override recommend.py's default model
+#   ASKMADDEN_EFFORT                  optional -- chat model effort: low | medium | high (default medium)
 #   ASKMADDEN_DAILY_QUERY_CAP         optional -- Claude-backed chats per user per UTC day (default 25)
 #   ASKMADDEN_REFRESH_ENABLED         optional -- 0 turns the in-process refresh off (then run
 #                                                 `python -m src.scheduler.refresh --once` on a schedule)

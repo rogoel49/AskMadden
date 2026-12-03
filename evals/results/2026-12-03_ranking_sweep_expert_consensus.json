@@ -1,0 +1,627 @@
+{
+  "date": "2026-12-03",
+  "train_seasons": [
+    2023
+  ],
+  "test_seasons": [
+    2024,
+    2025
+  ],
+  "weeks": [
+    2,
+    18
+  ],
+  "blend_k": 4.0,
+  "team_change_k": 2.0,
+  "train_pairs": 15265,
+  "test_pairs": 29024,
+  "covered_only": true,
+  "test_pairs_before_coverage_filter": 38957,
+  "standard_error_points": 0.29,
+  "variants": {
+    "base": {
+      "features": [
+        "ppg",
+        "ppg_prior",
+        "target_share",
+        "red_zone_share",
+        "epa_trend",
+        "implied_total",
+        "cpoe",
+        "run_funnel_rate_vs_avg"
+      ],
+      "weights": {
+        "ppg": 0.0826,
+        "ppg_prior": 0.0,
+        "target_share": 0.1239,
+        "red_zone_share": 0.4621,
+        "epa_trend": -0.046,
+        "implied_total": 0.0127,
+        "cpoe": 0.026,
+        "run_funnel_rate_vs_avg": -0.2978
+      },
+      "test": {
+        "accuracy": 0.6111,
+        "scored": 29024,
+        "undecided": 0,
+        "by_position": {
+          "QB": {
+            "correct": 4564,
+            "scored": 7563,
+            "accuracy": 0.603
+          },
+          "RB": {
+            "correct": 4765,
+            "scored": 7644,
+            "accuracy": 0.623
+          },
+          "TE": {
+            "correct": 3825,
+            "scored": 6341,
+            "accuracy": 0.603
+          },
+          "WR": {
+            "correct": 4584,
+            "scored": 7476,
+            "accuracy": 0.613
+          }
+        },
+        "by_gap": {
+          "<5": {
+            "correct": 7438,
+            "scored": 13776,
+            "accuracy": 0.54
+          },
+          "10+": {
+            "correct": 5164,
+            "scored": 7129,
+            "accuracy": 0.724
+          },
+          "5-10": {
+            "correct": 5136,
+            "scored": 8119,
+            "accuracy": 0.633
+          }
+        },
+        "by_week": {
+          "weeks 11-18": {
+            "correct": 8034,
+            "scored": 12933,
+            "accuracy": 0.621
+          },
+          "weeks 2-5": {
+            "correct": 3503,
+            "scored": 6019,
+            "accuracy": 0.582
+          },
+          "weeks 6-10": {
+            "correct": 6201,
+            "scored": 10072,
+            "accuracy": 0.616
+          }
+        },
+        "by_season_and_team_change": {
+          "2024": {
+            "correct": 8586,
+            "scored": 13702,
+            "accuracy": 0.627
+          },
+          "2025": {
+            "correct": 9152,
+            "scored": 15322,
+            "accuracy": 0.597
+          },
+          "same team": {
+            "correct": 12174,
+            "scored": 19937,
+            "accuracy": 0.611
+          },
+          "team changed": {
+            "correct": 5564,
+            "scored": 9087,
+            "accuracy": 0.612
+          }
+        }
+      }
+    },
+    "+ecr_inv_sqrt": {
+      "features": [
+        "ppg",
+        "ppg_prior",
+        "target_share",
+        "red_zone_share",
+        "epa_trend",
+        "implied_total",
+        "cpoe",
+        "run_funnel_rate_vs_avg",
+        "ecr_inv_sqrt"
+      ],
+      "weights": {
+        "ppg": 0.0702,
+        "ppg_prior": 0.0,
+        "target_share": 0.0096,
+        "red_zone_share": 0.466,
+        "epa_trend": -0.053,
+        "implied_total": 0.0102,
+        "cpoe": 0.0253,
+        "run_funnel_rate_vs_avg": -0.2719,
+        "ecr_inv_sqrt": 0.4658
+      },
+      "test": {
+        "accuracy": 0.6134,
+        "scored": 29024,
+        "undecided": 0,
+        "by_position": {
+          "QB": {
+            "correct": 4589,
+            "scored": 7563,
+            "accuracy": 0.607
+          },
+          "RB": {
+            "correct": 4773,
+            "scored": 7644,
+            "accuracy": 0.624
+          },
+          "TE": {
+            "correct": 3843,
+            "scored": 6341,
+            "accuracy": 0.606
+          },
+          "WR": {
+            "correct": 4598,
+            "scored": 7476,
+            "accuracy": 0.615
+          }
+        },
+        "by_gap": {
+          "<5": {
+            "correct": 7451,
+            "scored": 13776,
+            "accuracy": 0.541
+          },
+          "10+": {
+            "correct": 5207,
+            "scored": 7129,
+            "accuracy": 0.73
+          },
+          "5-10": {
+            "correct": 5145,
+            "scored": 8119,
+            "accuracy": 0.634
+          }
+        },
+        "by_week": {
+          "weeks 11-18": {
+            "correct": 8062,
+            "scored": 12933,
+            "accuracy": 0.623
+          },
+          "weeks 2-5": {
+            "correct": 3515,
+            "scored": 6019,
+            "accuracy": 0.584
+          },
+          "weeks 6-10": {
+            "correct": 6226,
+            "scored": 10072,
+            "accuracy": 0.618
+          }
+        },
+        "by_season_and_team_change": {
+          "2024": {
+            "correct": 8577,
+            "scored": 13702,
+            "accuracy": 0.626
+          },
+          "2025": {
+            "correct": 9226,
+            "scored": 15322,
+            "accuracy": 0.602
+          },
+          "same team": {
+            "correct": 12227,
+            "scored": 19937,
+            "accuracy": 0.613
+          },
+          "team changed": {
+            "correct": 5576,
+            "scored": 9087,
+            "accuracy": 0.614
+          }
+        }
+      }
+    },
+    "+ecr_log": {
+      "features": [
+        "ppg",
+        "ppg_prior",
+        "target_share",
+        "red_zone_share",
+        "epa_trend",
+        "implied_total",
+        "cpoe",
+        "run_funnel_rate_vs_avg",
+        "ecr_log"
+      ],
+      "weights": {
+        "ppg": 0.0472,
+        "ppg_prior": 0.0,
+        "target_share": -0.6281,
+        "red_zone_share": 0.4244,
+        "epa_trend": -0.0738,
+        "implied_total": 0.006,
+        "cpoe": 0.0262,
+        "run_funnel_rate_vs_avg": -0.2845,
+        "ecr_log": 0.2327
+      },
+      "test": {
+        "accuracy": 0.6161,
+        "scored": 29024,
+        "undecided": 0,
+        "by_position": {
+          "QB": {
+            "correct": 4596,
+            "scored": 7563,
+            "accuracy": 0.608
+          },
+          "RB": {
+            "correct": 4783,
+            "scored": 7644,
+            "accuracy": 0.626
+          },
+          "TE": {
+            "correct": 3865,
+            "scored": 6341,
+            "accuracy": 0.61
+          },
+          "WR": {
+            "correct": 4637,
+            "scored": 7476,
+            "accuracy": 0.62
+          }
+        },
+        "by_gap": {
+          "<5": {
+            "correct": 7426,
+            "scored": 13776,
+            "accuracy": 0.539
+          },
+          "10+": {
+            "correct": 5280,
+            "scored": 7129,
+            "accuracy": 0.741
+          },
+          "5-10": {
+            "correct": 5175,
+            "scored": 8119,
+            "accuracy": 0.637
+          }
+        },
+        "by_week": {
+          "weeks 11-18": {
+            "correct": 8126,
+            "scored": 12933,
+            "accuracy": 0.628
+          },
+          "weeks 2-5": {
+            "correct": 3531,
+            "scored": 6019,
+            "accuracy": 0.587
+          },
+          "weeks 6-10": {
+            "correct": 6224,
+            "scored": 10072,
+            "accuracy": 0.618
+          }
+        },
+        "by_season_and_team_change": {
+          "2024": {
+            "correct": 8560,
+            "scored": 13702,
+            "accuracy": 0.625
+          },
+          "2025": {
+            "correct": 9321,
+            "scored": 15322,
+            "accuracy": 0.608
+          },
+          "same team": {
+            "correct": 12251,
+            "scored": 19937,
+            "accuracy": 0.614
+          },
+          "team changed": {
+            "correct": 5630,
+            "scored": 9087,
+            "accuracy": 0.62
+          }
+        }
+      }
+    },
+    "+all": {
+      "features": [
+        "ppg",
+        "ppg_prior",
+        "target_share",
+        "red_zone_share",
+        "epa_trend",
+        "implied_total",
+        "cpoe",
+        "run_funnel_rate_vs_avg",
+        "ecr_inv_sqrt",
+        "ecr_log"
+      ],
+      "weights": {
+        "ppg": 0.0419,
+        "ppg_prior": 0.0,
+        "target_share": -1.3092,
+        "red_zone_share": 0.3602,
+        "epa_trend": -0.0886,
+        "implied_total": 0.0055,
+        "cpoe": 0.0294,
+        "run_funnel_rate_vs_avg": -0.3641,
+        "ecr_inv_sqrt": -1.8252,
+        "ecr_log": 0.5853
+      },
+      "test": {
+        "accuracy": 0.6138,
+        "scored": 29024,
+        "undecided": 0,
+        "by_position": {
+          "QB": {
+            "correct": 4599,
+            "scored": 7563,
+            "accuracy": 0.608
+          },
+          "RB": {
+            "correct": 4775,
+            "scored": 7644,
+            "accuracy": 0.625
+          },
+          "TE": {
+            "correct": 3815,
+            "scored": 6341,
+            "accuracy": 0.602
+          },
+          "WR": {
+            "correct": 4627,
+            "scored": 7476,
+            "accuracy": 0.619
+          }
+        },
+        "by_gap": {
+          "<5": {
+            "correct": 7375,
+            "scored": 13776,
+            "accuracy": 0.535
+          },
+          "10+": {
+            "correct": 5256,
+            "scored": 7129,
+            "accuracy": 0.737
+          },
+          "5-10": {
+            "correct": 5185,
+            "scored": 8119,
+            "accuracy": 0.639
+          }
+        },
+        "by_week": {
+          "weeks 11-18": {
+            "correct": 8072,
+            "scored": 12933,
+            "accuracy": 0.624
+          },
+          "weeks 2-5": {
+            "correct": 3522,
+            "scored": 6019,
+            "accuracy": 0.585
+          },
+          "weeks 6-10": {
+            "correct": 6222,
+            "scored": 10072,
+            "accuracy": 0.618
+          }
+        },
+        "by_season_and_team_change": {
+          "2024": {
+            "correct": 8511,
+            "scored": 13702,
+            "accuracy": 0.621
+          },
+          "2025": {
+            "correct": 9305,
+            "scored": 15322,
+            "accuracy": 0.607
+          },
+          "same team": {
+            "correct": 12192,
+            "scored": 19937,
+            "accuracy": 0.612
+          },
+          "team changed": {
+            "correct": 5624,
+            "scored": 9087,
+            "accuracy": 0.619
+          }
+        }
+      }
+    },
+    "expert consensus alone": {
+      "features": [
+        "ecr_inv_sqrt"
+      ],
+      "test": {
+        "accuracy": 0.6202,
+        "scored": 29012,
+        "undecided": 12,
+        "by_position": {
+          "QB": {
+            "correct": 4686,
+            "scored": 7555,
+            "accuracy": 0.62
+          },
+          "RB": {
+            "correct": 4785,
+            "scored": 7643,
+            "accuracy": 0.626
+          },
+          "TE": {
+            "correct": 3873,
+            "scored": 6339,
+            "accuracy": 0.611
+          },
+          "WR": {
+            "correct": 4649,
+            "scored": 7475,
+            "accuracy": 0.622
+          }
+        },
+        "by_gap": {
+          "<5": {
+            "correct": 7456,
+            "scored": 13772,
+            "accuracy": 0.541
+          },
+          "10+": {
+            "correct": 5324,
+            "scored": 7126,
+            "accuracy": 0.747
+          },
+          "5-10": {
+            "correct": 5213,
+            "scored": 8114,
+            "accuracy": 0.642
+          }
+        },
+        "by_week": {
+          "weeks 11-18": {
+            "correct": 8109,
+            "scored": 12923,
+            "accuracy": 0.627
+          },
+          "weeks 2-5": {
+            "correct": 3542,
+            "scored": 6019,
+            "accuracy": 0.588
+          },
+          "weeks 6-10": {
+            "correct": 6342,
+            "scored": 10070,
+            "accuracy": 0.63
+          }
+        },
+        "by_season_and_team_change": {
+          "2024": {
+            "correct": 8583,
+            "scored": 13690,
+            "accuracy": 0.627
+          },
+          "2025": {
+            "correct": 9410,
+            "scored": 15322,
+            "accuracy": 0.614
+          },
+          "same team": {
+            "correct": 12322,
+            "scored": 19931,
+            "accuracy": 0.618
+          },
+          "team changed": {
+            "correct": 5671,
+            "scored": 9081,
+            "accuracy": 0.624
+          }
+        }
+      }
+    },
+    "points per game alone": {
+      "features": [
+        "ppg"
+      ],
+      "test": {
+        "accuracy": 0.6086,
+        "scored": 29021,
+        "undecided": 3,
+        "by_position": {
+          "QB": {
+            "correct": 4556,
+            "scored": 7563,
+            "accuracy": 0.602
+          },
+          "RB": {
+            "correct": 4720,
+            "scored": 7643,
+            "accuracy": 0.618
+          },
+          "TE": {
+            "correct": 3812,
+            "scored": 6339,
+            "accuracy": 0.601
+          },
+          "WR": {
+            "correct": 4575,
+            "scored": 7476,
+            "accuracy": 0.612
+          }
+        },
+        "by_gap": {
+          "<5": {
+            "correct": 7464,
+            "scored": 13774,
+            "accuracy": 0.542
+          },
+          "10+": {
+            "correct": 5114,
+            "scored": 7128,
+            "accuracy": 0.717
+          },
+          "5-10": {
+            "correct": 5085,
+            "scored": 8119,
+            "accuracy": 0.626
+          }
+        },
+        "by_week": {
+          "weeks 11-18": {
+            "correct": 8006,
+            "scored": 12932,
+            "accuracy": 0.619
+          },
+          "weeks 2-5": {
+            "correct": 3479,
+            "scored": 6019,
+            "accuracy": 0.578
+          },
+          "weeks 6-10": {
+            "correct": 6178,
+            "scored": 10070,
+            "accuracy": 0.614
+          }
+        },
+        "by_season_and_team_change": {
+          "2024": {
+            "correct": 8546,
+            "scored": 13702,
+            "accuracy": 0.624
+          },
+          "2025": {
+            "correct": 9117,
+            "scored": 15319,
+            "accuracy": 0.595
+          },
+          "same team": {
+            "correct": 12120,
+            "scored": 19935,
+            "accuracy": 0.608
+          },
+          "team changed": {
+            "correct": 5543,
+            "scored": 9086,
+            "accuracy": 0.61
+          }
+        }
+      }
+    }
+  }
+}
