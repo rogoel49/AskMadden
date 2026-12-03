@@ -66,7 +66,17 @@ BASE_FEATURES = ["ppg", "ppg_prior", "target_share", "red_zone_share", "epa_tren
 #   snap_pct             the player's offensive snap share, mean over his games before the as-of week (nflverse
 #                        snap counts, PFR ids mapped to GSIS through the players table) -- volume that leads targets
 #   snap_pct_last        his snap share in his most recent game before the as-of week (a role change shows here first)
-CANDIDATE_FEATURES = ["opp_pos_allowed_rel", "ppg_last3", "opp_epa_allowed_rel", "snap_pct", "snap_pct_last"]
+# Step 3, the rest of the list (2026-12-02):
+#   spread               the team's implied total minus its opponent's (Vegas spread; positive = favored)
+#   team_point_share     the player's share of his team's skill-position fantasy points before the as-of week
+#   implied_share        implied_total x team_point_share -- the "share-scaled implied total" the Ferguson/Likely RCA
+#                        asked for (the plain term pays every player on a high-total team the same)
+#   teammate_out_share   the summed as-of target share of same-team players the final NFL injury report lists Out
+#                        this week (the "target vacuum"); 0 for quarterbacks
+#   teammate_new_out_share  the same, counting only teammates who had a stat line in one of the previous two weeks
+#                        (a long-absent player's targets are already in everyone's numbers)
+CANDIDATE_FEATURES = ["opp_pos_allowed_rel", "ppg_last3", "opp_epa_allowed_rel", "snap_pct", "snap_pct_last",
+                      "spread", "team_point_share", "implied_share", "teammate_out_share", "teammate_new_out_share"]
 FEATURES = list(BASE_FEATURES)
 # --blend K replaces ppg/ppg_prior with one shrunk estimate: (games*ppg + K*ppg_prior)/(games+K) -- K prior-season
 # "pseudo-games", so one big week early in the season doesn't read like a season's average. With no prior season the
@@ -130,6 +140,11 @@ def features_for(row: dict | None, proxy: dict | None, prior: dict | None, extra
         "opp_epa_allowed_rel": extra.get("opp_epa_allowed_rel"),
         "snap_pct": extra.get("snap_pct"),
         "snap_pct_last": extra.get("snap_pct_last"),
+        "spread": extra.get("spread"),
+        "team_point_share": extra.get("team_point_share"),
+        "implied_share": extra.get("implied_share"),
+        "teammate_out_share": extra.get("teammate_out_share"),
+        "teammate_new_out_share": extra.get("teammate_new_out_share"),
     }
     return [float(vals[f]) if vals[f] is not None else 0.0 for f in FEATURES]
 
@@ -170,9 +185,55 @@ def snap_features(snaps: pl.DataFrame, as_of_week: int) -> dict[str, dict]:
             for r in mean.join(last, on="player_id").to_dicts()}
 
 
+def team_context(rows: dict[str, dict], proxy: dict[str, dict], out_ids: set[str], recent_ids: set[str]) -> dict:
+    """Per-team numbers the Step 3 team-level candidates need, all from
+    data available before the as-of week's kickoff: each team's implied
+    total (from this week's signals rows), its skill-position fantasy
+    points so far (by each player's latest team), and the summed as-of
+    target share of its players listed Out this week (all of them, and
+    only those active in the last two weeks)."""
+    implied: dict[str, float] = {}
+    for r in rows.values():
+        if r.get("team") and r.get("implied_total") is not None:
+            implied[r["team"]] = float(r["implied_total"])
+    team_points: dict[str, float] = {}
+    for pr in proxy.values():
+        if pr.get("team"):
+            team_points[pr["team"]] = team_points.get(pr["team"], 0.0) + float(pr.get("season_points_so_far_proxy") or 0.0)
+    out_share: dict[str, float] = {}
+    new_out_share: dict[str, float] = {}
+    for pid in out_ids:
+        r = rows.get(pid)
+        if not r or not r.get("team") or r.get("target_share") is None:
+            continue
+        out_share[r["team"]] = out_share.get(r["team"], 0.0) + float(r["target_share"])
+        if pid in recent_ids:
+            new_out_share[r["team"]] = new_out_share.get(r["team"], 0.0) + float(r["target_share"])
+    return {"implied": implied, "team_points": team_points, "out_share": out_share, "new_out_share": new_out_share}
+
+
+def team_features(pid: str, position: str | None, row: dict, proxy: dict | None, ctx: dict, out_ids: set[str]) -> dict:
+    team, opp = row.get("team"), row.get("opponent")
+    implied = ctx["implied"]
+    spread = implied[team] - implied[opp] if team in implied and opp in implied else None
+    share = None
+    pts, own_team = (proxy or {}).get("season_points_so_far_proxy"), (proxy or {}).get("team") or team
+    if pts is not None and (ctx["team_points"].get(own_team) or 0) > 0:
+        share = max(0.0, float(pts)) / ctx["team_points"][own_team]
+    implied_share = float(row["implied_total"]) * share if (share is not None and row.get("implied_total") is not None) else None
+    vacuum = position != "QB" and pid not in out_ids and team is not None
+    return {"spread": spread, "team_point_share": share, "implied_share": implied_share,
+            "teammate_out_share": ctx["out_share"].get(team, 0.0) if vacuum else None,
+            "teammate_new_out_share": ctx["new_out_share"].get(team, 0.0) if vacuum else None}
+
+
 def build_pairs(season: int, weeks: range, seed: int = 0) -> list[dict]:
     """All the as-of features + outcomes for one season, as pairs."""
     pbp = nflverse.fetch_pbp(season)
+    injuries = None
+    if any(f.startswith("teammate") for f in FEATURES):
+        from src.signals import availability
+        injuries = availability.fetch_injury_reports(season)
     snaps = snap_shares(season) if any(f.startswith("snap") for f in FEATURES) else None
     schedules = nflverse.fetch_schedules(season)
     rec, ru, pa = (ngs.fetch_ngs(season, k) for k in ("receiving", "rushing", "passing"))
@@ -198,6 +259,10 @@ def build_pairs(season: int, weeks: range, seed: int = 0) -> list[dict]:
         last3 = pp.trailing_ppg(stats, FIT_SCORING, as_of_week=week)
         epa_allowed = defense_epa_allowed(pbp, season, week)
         snap = snap_features(snaps, week) if snaps is not None else {}
+        out_ids = set(injuries.filter((pl.col("week") == week) & (pl.col("report_status") == "Out"))["gsis_id"].drop_nulls().to_list()) \
+            if injuries is not None else set()
+        recent_ids = set(weekly.filter(pl.col("week").is_in([week - 1, week - 2]))["player_id"].to_list())
+        tctx = team_context(rows, proxy, out_ids, recent_ids)
 
         def extra_for(pid: str) -> dict:
             row = rows.get(pid) or {}
@@ -213,7 +278,7 @@ def build_pairs(season: int, weeks: range, seed: int = 0) -> list[dict]:
                 if d is not None and m is not None:
                     epa_rel = d - m
             return {"opp_pos_allowed_rel": rel, "ppg_last3": (last3.get(pid) or {}).get("ppg_last"), "opp_epa_allowed_rel": epa_rel,
-                    **(snap.get(pid) or {})}
+                    **(snap.get(pid) or {}), **team_features(pid, pos, row, proxy.get(pid), tctx, out_ids)}
         actual = {r["player_id"]: r["points"] for r in weekly.filter(pl.col("week") == week).to_dicts()}
         by_pos: dict[str, list[str]] = {}
         for pid, pts in actual.items():
@@ -291,8 +356,168 @@ def hand_weight_score(f: list[float]) -> float:
             + (w["cpoe"] * d["cpoe"] + w["implied_total_passers_only"] * d["implied_total"] if d["cpoe"] else 0.0))
 
 
+def _columns(pairs: list[dict], built: list[str], use: list[str]) -> list[dict]:
+    """The same pairs restricted to the `use` features (a subset of `built`)."""
+    idx = [built.index(f) for f in use]
+    return [{**p, "fa": [p["fa"][i] for i in idx], "fb": [p["fb"][i] for i in idx], "x": [p["x"][i] for i in idx]} for p in pairs]
+
+
+def _fit_and_score(train: list[dict], test: list[dict]) -> tuple[np.ndarray, dict]:
+    X = np.array([p["x"] for p in train]); y = np.array([p["y"] for p in train], dtype=float)
+    w = fit_logistic(np.vstack([X, -X]), np.concatenate([y, 1 - y]))
+    return w, accuracy(test, lambda f: float(np.dot(w, f)))
+
+
+class BoostedTrees:
+    """Gradient-boosted regression trees for a binary label (log loss),
+    numpy only -- the harness has no scikit-learn and Step 4 is a one-off
+    question ("does a nonlinear model beat the linear score?"), not a
+    dependency worth adding. Features are quantile-binned once; each tree
+    is grown depth-first to `depth` with the usual second-order gain and a
+    minimum leaf size; `shrink` is the learning rate."""
+
+    def __init__(self, trees: int = 300, depth: int = 3, shrink: float = 0.05, min_leaf: int = 100, l2: float = 1.0, bins: int = 32):
+        self.trees, self.depth, self.shrink, self.min_leaf, self.l2, self.bins = trees, depth, shrink, min_leaf, l2, bins
+        self.edges: list[np.ndarray] = []
+        self.forest: list = []
+
+    def _bin(self, X: np.ndarray) -> np.ndarray:
+        return np.stack([np.searchsorted(e, X[:, j], side="right") for j, e in enumerate(self.edges)], axis=1).astype(np.int32)
+
+    def _grow(self, Xb: np.ndarray, g: np.ndarray, h: np.ndarray, idx: np.ndarray, depth: int):
+        G, H = g[idx].sum(), h[idx].sum()
+        leaf = float(-G / (H + self.l2))
+        if depth == 0 or len(idx) < 2 * self.min_leaf:
+            return leaf
+        best = (1e-9, None, None)
+        parent = G * G / (H + self.l2)
+        for j in range(Xb.shape[1]):
+            col = Xb[idx, j]
+            n = np.bincount(col, minlength=self.bins + 1).cumsum()[:-1]
+            gl = np.bincount(col, weights=g[idx], minlength=self.bins + 1).cumsum()[:-1]
+            hl = np.bincount(col, weights=h[idx], minlength=self.bins + 1).cumsum()[:-1]
+            ok = (n >= self.min_leaf) & (len(idx) - n >= self.min_leaf)
+            if not ok.any():
+                continue
+            gain = np.where(ok, gl * gl / (hl + self.l2) + (G - gl) ** 2 / (H - hl + self.l2) - parent, -np.inf)
+            b = int(gain.argmax())
+            if gain[b] > best[0]:
+                best = (float(gain[b]), j, b)
+        if best[1] is None:
+            return leaf
+        _, j, b = best
+        left = Xb[idx, j] <= b
+        return (j, b, self._grow(Xb, g, h, idx[left], depth - 1), self._grow(Xb, g, h, idx[~left], depth - 1))
+
+    def _apply(self, tree, Xb: np.ndarray, idx: np.ndarray, out: np.ndarray) -> None:
+        if not isinstance(tree, tuple):
+            out[idx] += self.shrink * tree
+            return
+        j, b, lo, hi = tree
+        left = Xb[idx, j] <= b
+        self._apply(lo, Xb, idx[left], out)
+        self._apply(hi, Xb, idx[~left], out)
+
+    def fit(self, X: np.ndarray, y: np.ndarray) -> "BoostedTrees":
+        qs = np.linspace(0, 1, self.bins + 1)[1:-1]
+        self.edges = [np.unique(np.quantile(X[:, j], qs)) for j in range(X.shape[1])]
+        Xb = self._bin(X)
+        raw = np.zeros(len(y))
+        everyone = np.arange(len(y))
+        for _ in range(self.trees):
+            p = 1 / (1 + np.exp(-raw))
+            tree = self._grow(Xb, p - y, p * (1 - p), everyone, self.depth)
+            self.forest.append(tree)
+            self._apply(tree, Xb, everyone, raw)
+        return self
+
+    def decision(self, X: np.ndarray) -> np.ndarray:
+        Xb = self._bin(X)
+        raw = np.zeros(len(X))
+        for tree in self.forest:
+            self._apply(tree, Xb, np.arange(len(X)), raw)
+        return raw
+
+
+def gbm_accuracy(train: list[dict], test: list[dict]) -> dict:
+    """Step 4: boosted trees on the same features and the same pairs. The
+    model sees both players' raw features and their difference (a tree can
+    then use thresholds and interactions the linear score cannot) and is
+    trained on both orderings; a pair is called for a when the two
+    orderings' margins, differenced, favor him (so the call is symmetric
+    by construction)."""
+    def ab(pairs):
+        return np.array([p["fa"] for p in pairs]), np.array([p["fb"] for p in pairs]), np.array([p["y"] for p in pairs], dtype=float)
+    A, B, y = ab(train)
+    model = BoostedTrees().fit(np.vstack([np.hstack([A, B, A - B]), np.hstack([B, A, B - A])]), np.concatenate([y, 1 - y]))
+    A, B, _ = ab(test)
+    margin = model.decision(np.hstack([A, B, A - B])) - model.decision(np.hstack([B, A, B - A]))
+    # Reuse accuracy()'s breakdowns: give each pair a one-number "feature" whose sign is the model's call.
+    scored = [{**p, "fa": [float(m)], "fb": [0.0]} for p, m in zip(test, margin)]
+    return accuracy(scored, lambda f: f[0])
+
+
+def sweep(args) -> None:
+    """Build the pairs once with every requested candidate, then score the
+    base features, base + each candidate alone, base + all of them, and
+    (--gbm) boosted trees on the base and on everything. One results file,
+    one table: the form every Step 3/4 decision has been made in."""
+    import pickle
+
+    global FEATURES
+    built = list(BASE_FEATURES) + list(args.extra)
+    FEATURES = built
+    weeks = range(args.weeks[0], args.weeks[1] + 1)
+
+    def pairs_for(season: int) -> list[dict]:
+        cache = Path(args.cache_dir) / f"pairs_{season}_w{args.weeks[0]}-{args.weeks[1]}_blend{BLEND_K}_tc{TEAM_CHANGE_K}_{'-'.join(args.extra)}.pkl" \
+            if args.cache_dir else None
+        if cache is not None and cache.exists():
+            return pickle.loads(cache.read_bytes())
+        pairs = build_pairs(season, weeks)
+        if cache is not None:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_bytes(pickle.dumps(pairs))
+        return pairs
+
+    train = [p for s in args.train for p in pairs_for(s)]
+    test = [p for s in args.test for p in pairs_for(s)]
+    variants: dict[str, list[str]] = {"base": list(BASE_FEATURES)}
+    for f in args.extra:
+        variants[f"+{f}"] = list(BASE_FEATURES) + [f]
+    if len(args.extra) > 1:
+        variants["+all"] = built
+    results: dict[str, dict] = {}
+    for name, use in variants.items():
+        w, acc = _fit_and_score(_columns(train, built, use), _columns(test, built, use))
+        results[name] = {"features": use, "weights": {f: round(float(v), 4) for f, v in zip(use, w)}, "test": acc}
+    if args.gbm:
+        results["boosted trees, base"] = {"features": list(BASE_FEATURES),
+                                          "test": gbm_accuracy(_columns(train, built, BASE_FEATURES), _columns(test, built, BASE_FEATURES))}
+        if args.extra:
+            results["boosted trees, +all"] = {"features": built, "test": gbm_accuracy(train, test)}
+    base_acc = results["base"]["test"]["accuracy"]
+    n = results["base"]["test"]["scored"]
+    report = {"date": date.today().isoformat(), "train_seasons": args.train, "test_seasons": args.test, "weeks": list(args.weeks),
+              "blend_k": BLEND_K, "team_change_k": TEAM_CHANGE_K, "train_pairs": len(train), "test_pairs": len(test),
+              "standard_error_points": round(100 * (0.25 / n) ** 0.5, 2) if n else None, "variants": results}
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    out = RESULTS_DIR / f"{report['date']}_ranking_sweep{('_' + args.tag) if args.tag else ''}.json"
+    out.write_text(json.dumps(report, indent=2))
+    print(f"{'variant':<30}{'held-out':>10}{'delta':>8}   by season")
+    for name, r in results.items():
+        t = r["test"]
+        seasons = {k: v["accuracy"] for k, v in (t.get("by_season_and_team_change") or {}).items() if k.isdigit()}
+        print(f"{name:<30}{100 * t['accuracy']:>9.2f}%{100 * (t['accuracy'] - base_acc):>+8.2f}   {seasons}")
+    print(f"standard error ~{report['standard_error_points']} points on {n} pairs; wrote {out}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="fit ranking weights on real history")
+    parser.add_argument("--sweep", action="store_true", help="score base, base + each --with candidate, and base + all, from one build of the pairs")
+    parser.add_argument("--gbm", action="store_true", help="with --sweep: also score gradient-boosted trees (Step 4)")
+    parser.add_argument("--cache-dir", default=None, help="with --sweep: keep each season's built pairs here so a rerun is free")
+    parser.add_argument("--tag", default="", help="with --sweep: suffix for the results file name")
     parser.add_argument("--train", type=int, nargs="+", default=[2023])
     parser.add_argument("--test", type=int, nargs="+", default=[2024])
     parser.add_argument("--weeks", type=int, nargs=2, default=[2, 18], help="as-of weeks to use (inclusive)")
@@ -310,6 +535,9 @@ def main() -> None:
     NO_PRIOR_POSITION_MEAN = args.no_prior_position_mean
     FEATURES = list(BASE_FEATURES) + list(args.extra)
     weeks = range(args.weeks[0], args.weeks[1] + 1)
+    if args.sweep:
+        sweep(args)
+        return
 
     train = [p for s in args.train for p in build_pairs(s, weeks)]
     test = [p for s in args.test for p in build_pairs(s, weeks)]

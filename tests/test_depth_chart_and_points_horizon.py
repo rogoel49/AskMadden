@@ -10,7 +10,7 @@
    week's Sunday games were already final.
 
 The fixes: ranking.is_backup_qb + a sort group in rank_candidates, the
-waiver pool reading lookup.sleeper_player_info_by_name, and a points
+waiver pool reading Sleeper's side of each player (now lookup.SleeperDirectory), and a points
 horizon the live product sets (count_games_played_this_week) that every
 backtest leaves off.
 """

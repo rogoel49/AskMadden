@@ -102,6 +102,36 @@ def _normalize(name: str) -> str:
     return " ".join(name.strip().lower().split())
 
 
+# nflverse and Sleeper write the same player differently: nflverse keeps
+# generational suffixes ("Marvin Harrison Jr.", "Kenneth Walker III"),
+# Sleeper drops them; apostrophes and periods vary too ("Tre' Harris",
+# "A.J. Brown"). Measured 2026-12-02 on a real week's signals table: 34 of
+# 423 players had no exact (name, position) match in Sleeper's data, 30 of
+# them for a suffix alone. name_key() is the form both sides agree on.
+NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
+_TEAM_ALIASES = {"LAR": "LA", "JAC": "JAX", "WSH": "WAS", "LVR": "LV"}
+
+
+def name_key(name: str) -> str:
+    """A name with case, periods, apostrophes and a trailing generational
+    suffix removed: 'Marvin Harrison Jr.' and 'Marvin Harrison' share a key."""
+    cleaned = name.lower().replace(".", "").replace("'", "").replace("\u2019", "").replace("`", "")
+    tokens = cleaned.split()
+    while len(tokens) > 1 and tokens[-1] in NAME_SUFFIXES:
+        tokens.pop()
+    return " ".join(tokens)
+
+
+def last_name_key(name: str) -> str:
+    key = name_key(name)
+    return key.split()[-1] if key else ""
+
+
+def team_key(team: str | None) -> str:
+    team = (team or "").strip().upper()
+    return _TEAM_ALIASES.get(team, team)
+
+
 def _tokens(name: str) -> list[str]:
     return _normalize(name).split()
 
@@ -133,31 +163,93 @@ def _tokens_match(query_tokens: list[str], candidate_tokens: list[str]) -> bool:
     return True
 
 
-def resolve_player(name_query: str, index: pl.DataFrame) -> ResolveResult:
-    """Resolve name_query to a player via structured lookup: exact
-    full-name match first, then token-level fuzzy matching as a fallback
-    -- never embedding similarity. Ambiguity (an exact name shared by
-    more than one real player, a bare surname shared by several, or
-    several plausible fuzzy candidates) is returned explicitly rather
-    than picking one; callers (recommend.py's tool dispatch) must
-    surface that to the model/user instead of guessing.
-    """
+def _narrow(rows: list[dict], position: str | None, team: str | None) -> list[dict]:
+    """Candidates narrowed by what the caller already knows about the
+    player (his position, then his team). A hint that matches nobody is
+    ignored rather than emptying the list -- nflverse's latest_team can
+    trail a trade by a few days."""
+    if position:
+        same = [r for r in rows if (r.get("position") or "").upper() == position.upper()]
+        rows = same or rows
+    if team and len(rows) > 1:
+        same = [r for r in rows if team_key(r.get("team")) == team_key(team)]
+        rows = same or rows
+    return rows
+
+
+def _result(rows: list[dict], position: str | None, team: str | None) -> ResolveResult:
+    if len(rows) > 1 and (position or team):
+        rows = _narrow(rows, position, team)
+    if len(rows) == 1:
+        return ResolveResult("exact", [_to_match(rows[0])])
+    return ResolveResult("ambiguous", [_to_match(r) for r in rows])
+
+
+# The lookup tables for an index, built once per index object rather than
+# once per name: a waiver report resolves every rostered player in the
+# league (170+ names) against the same index, and rebuilding these from
+# the DataFrame each time was most of that report's time.
+_TABLES_KEPT = 4
+_tables_cache: list[tuple[pl.DataFrame, tuple]] = []
+
+
+def _tables(index: pl.DataFrame) -> tuple[list[dict], dict[str, list[dict]], dict[str, list[dict]], list[list[str]]]:
+    for cached_index, tables in _tables_cache:
+        if cached_index is index:
+            return tables
     rows = index.to_dicts()
     by_normalized: dict[str, list[dict]] = {}
+    by_key: dict[str, list[dict]] = {}
     for row in rows:
         by_normalized.setdefault(_normalize(row["player_name"]), []).append(row)
+        by_key.setdefault(name_key(row["player_name"]), []).append(row)
+    tables = (rows, by_normalized, by_key, [_tokens(row["player_name"]) for row in rows])
+    _tables_cache.append((index, tables))
+    del _tables_cache[:-_TABLES_KEPT]
+    return tables
+
+
+def resolve_player(
+    name_query: str, index: pl.DataFrame, position: str | None = None, team: str | None = None
+) -> ResolveResult:
+    """Resolve name_query to a player via structured lookup: exact
+    full-name match first, then the same name without suffix/punctuation
+    (name_key), then token-level fuzzy matching as a fallback -- never
+    embedding similarity. Ambiguity (an exact name shared by more than
+    one real player, a bare surname shared by several, or several
+    plausible fuzzy candidates) is returned explicitly rather than
+    picking one; callers (recommend.py's tool dispatch) must surface that
+    to the model/user instead of guessing.
+
+    `position` / `team` are facts the caller already holds about the
+    player -- a roster entry from Sleeper carries both -- never a guess.
+    They settle a name shared by two players, and they are the only way a
+    nickname resolves: Sleeper's "Zonovan Knight" is nflverse's "Bam
+    Knight", which no name comparison finds, but one Knight plays running
+    back for that team. Without hints nothing changes for a typed name.
+    """
+    rows, by_normalized, by_key, row_tokens = _tables(index)
 
     needle = _normalize(name_query)
     exact = by_normalized.get(needle, [])
-    if len(exact) == 1:
-        return ResolveResult("exact", [_to_match(exact[0])])
-    if len(exact) > 1:
-        return ResolveResult("ambiguous", [_to_match(r) for r in exact])
+    if exact:
+        return _result(exact, position, team)
+    same_key = by_key.get(name_key(name_query), [])
+    if same_key:
+        return _result(same_key, position, team)
 
     query_tokens = needle.split()
-    matches = [row for row in rows if _tokens_match(query_tokens, _tokens(row["player_name"]))]
-    if not matches:
-        return ResolveResult("none", [])
-    if len(matches) == 1:
-        return ResolveResult("exact", [_to_match(matches[0])])
-    return ResolveResult("ambiguous", [_to_match(r) for r in matches])
+    matches = [row for row, tokens in zip(rows, row_tokens) if _tokens_match(query_tokens, tokens)]
+    if matches:
+        return _result(matches, position, team)
+    if position and team and len(query_tokens) > 1:
+        surname = last_name_key(name_query)
+        same_spot = [
+            r for r in rows
+            if last_name_key(r["player_name"]) == surname
+            and (r.get("position") or "").upper() == position.upper()
+            and team_key(r.get("team")) == team_key(team)
+        ]
+        if len(same_spot) == 1:
+            return ResolveResult("exact", [_to_match(same_spot[0])])
+    return ResolveResult("none", [])

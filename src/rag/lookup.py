@@ -11,15 +11,52 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from pathlib import Path
 from typing import Any
 
+from src.rag import player_index
 from src.rag.embed import RAW_DIR
 
 
+# players.json is by far the largest file in a league's pull (every NFL
+# player Sleeper knows), and one report used to parse it over a hundred
+# times: profiled 2026-12-02, a start/sit report spent 6.7 of its 8.5
+# seconds in json.loads on this one file (once per roster player per
+# Sleeper field). Parsed payloads are kept per path and reused until the
+# file changes on disk (mtime + size), so a refresh cycle's new pull is
+# picked up by the very next read. Callers treat the result as read-only
+# (every function here copies what it returns). Only players.json is
+# cached: the other files are small, and several callers hand their rows
+# straight back to code that is free to modify them.
+_CACHED_FILENAMES = {"players.json"}
+_PAYLOAD_CACHE_MAX = 16  # leagues; the oldest entry is dropped beyond this
+_payload_cache: dict[str, tuple[tuple[int, int], Any]] = {}
+_payload_cache_lock = threading.Lock()
+
+
+def _read_payload(path: Path) -> Any:
+    """The whole {"fetched_at", "source", "data"} envelope of one raw file."""
+    if path.name not in _CACHED_FILENAMES:
+        return json.loads(path.read_text())
+    stat = path.stat()
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    key = str(path)
+    with _payload_cache_lock:
+        hit = _payload_cache.get(key)
+        if hit is not None and hit[0] == stamp:
+            return hit[1]
+    payload = json.loads(path.read_text())
+    with _payload_cache_lock:
+        _payload_cache.pop(key, None)
+        _payload_cache[key] = (stamp, payload)
+        while len(_payload_cache) > _PAYLOAD_CACHE_MAX:
+            _payload_cache.pop(next(iter(_payload_cache)))
+    return payload
+
+
 def _load(raw_dir: Path, filename: str) -> Any:
-    payload = json.loads((raw_dir / filename).read_text())
-    return payload["data"]
+    return _read_payload(Path(raw_dir) / filename)["data"]
 
 
 def _load_teams_and_players(raw_dir: Path) -> tuple[list[dict], dict]:
@@ -353,23 +390,83 @@ def waiver_status(roster_id: Any, raw_dir: Path = RAW_DIR) -> dict:
     }
 
 
-def sleeper_player_info_by_name(raw_dir: Path = RAW_DIR) -> dict[tuple[str, str], dict]:
-    """{(full name, position): {sleeper_id, injury_status, depth_chart_order}}
-    over the league's players.json -- the Sleeper-side facts about a player
-    the waiver pool (built from nflverse ids) can't see otherwise. Added
-    2026-10-05 after a real waiver list led with De'Von Achane (Sleeper:
-    IR, "Knee - ACL") and Case Keenum (QB2 behind Tyson Bagent): both
-    facts were in this file the whole time; nothing read them."""
-    _, players = _load_teams_and_players(raw_dir)
-    out: dict[tuple[str, str], dict] = {}
-    for pid, p in players.items():
-        if p.get("full_name") and p.get("position"):
-            out.setdefault(
-                (p["full_name"], p["position"]),
-                {"sleeper_id": pid, "injury_status": p.get("injury_status"), "depth_chart_order": p.get("depth_chart_order"),
-                 "team": p.get("team")},
-            )
-    return out
+class SleeperDirectory:
+    """Sleeper's record for a player known by his nflverse name, position
+    and team. The two sources spell names differently (suffixes,
+    apostrophes, nicknames -- see player_index.name_key), and a bare
+    full-name dict also let one "Josh Allen" answer for another, so the
+    match is: same name key, then the candidate at the same position,
+    then on the same team, then one who is on a team at all. Only when no
+    name matches does it fall back to the one player with that surname at
+    that position on that team (Sleeper's "Zonovan Knight" for nflverse's
+    "Bam Knight"). None when Sleeper's data has nobody who fits.
+
+    Why it exists at all (2026-10-05): a real waiver list led with De'Von
+    Achane (Sleeper: IR, "Knee - ACL") and Case Keenum (QB2 behind Tyson
+    Bagent) -- both facts were in players.json the whole time and nothing
+    read them. It replaced an exact (full name, position) dict on
+    2026-12-02, which missed every "Jr." / "III"."""
+
+    FIELDS = ("full_name", "position", "team", "injury_status", "injury_body_part", "depth_chart_order")
+
+    def __init__(self, players: dict):
+        self.players = players
+        self._by_key: dict[str, list[tuple[str, dict]]] = {}
+        self._by_spot: dict[tuple[str, str, str], list[tuple[str, dict]]] = {}
+        for pid, p in players.items():
+            name = p.get("full_name")
+            if not name:
+                continue
+            self._by_key.setdefault(player_index.name_key(name), []).append((pid, p))
+            if p.get("team") and p.get("position"):
+                spot = (player_index.last_name_key(name), p["position"].upper(), player_index.team_key(p["team"]))
+                self._by_spot.setdefault(spot, []).append((pid, p))
+
+    def find(self, name: str | None, position: str | None = None, team: str | None = None) -> dict | None:
+        if not name:
+            return None
+        candidates = self._by_key.get(player_index.name_key(name), [])
+        if candidates:
+            def rank(item: tuple[str, dict]) -> tuple:
+                p = item[1]
+                return (
+                    bool(position) and (p.get("position") or "").upper() == position.upper(),
+                    bool(team) and player_index.team_key(p.get("team")) == player_index.team_key(team),
+                    p.get("team") is not None,
+                    p.get("full_name") == name,
+                )
+            pid, p = max(candidates, key=rank)  # max() keeps the first of equals: file order, as before
+            if position and (p.get("position") or "").upper() != position.upper() and not (
+                team and player_index.team_key(p.get("team")) == player_index.team_key(team)
+            ):
+                return None  # a namesake at another position on another team is a different person
+        elif position and team:
+            spot = self._by_spot.get((player_index.last_name_key(name), position.upper(), player_index.team_key(team)), [])
+            if len(spot) != 1:
+                return None
+            pid, p = spot[0]
+        else:
+            return None
+        return {"sleeper_id": pid, **{f: p.get(f) for f in self.FIELDS}}
+
+
+_directory_cache: dict[str, SleeperDirectory] = {}
+
+
+def sleeper_directory(raw_dir: Path = RAW_DIR) -> SleeperDirectory:
+    """The league's SleeperDirectory, rebuilt only when players.json changes."""
+    players = _load(raw_dir, "players.json")
+    key = str(Path(raw_dir))
+    with _payload_cache_lock:
+        cached = _directory_cache.get(key)
+    if cached is not None and cached.players is players:
+        return cached
+    directory = SleeperDirectory(players)
+    with _payload_cache_lock:
+        _directory_cache[key] = directory
+        while len(_directory_cache) > _PAYLOAD_CACHE_MAX:
+            _directory_cache.pop(next(iter(_directory_cache)))
+    return directory
 
 
 def sleeper_fetched_at(raw_dir: Path = RAW_DIR) -> str | None:
@@ -377,14 +474,9 @@ def sleeper_fetched_at(raw_dir: Path = RAW_DIR) -> str | None:
     UTC) -- the age of every injury designation and depth-chart fact the
     tools report. None if it can't be read."""
     try:
-        return json.loads((raw_dir / "players.json").read_text()).get("fetched_at")
+        return _read_payload(Path(raw_dir) / "players.json").get("fetched_at")
     except Exception:
         return None
-
-
-def sleeper_ids_by_name(raw_dir: Path = RAW_DIR) -> dict[tuple[str, str], str]:
-    """{(full name, position): Sleeper player id} -- see sleeper_player_info_by_name()."""
-    return {key: info["sleeper_id"] for key, info in sleeper_player_info_by_name(raw_dir).items()}
 
 
 def all_teams_faab(raw_dir: Path = RAW_DIR) -> list[dict]:

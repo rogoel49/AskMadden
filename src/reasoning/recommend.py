@@ -734,16 +734,18 @@ def _tool_find_owner(tool_input: dict, ctx: RecommendContext) -> dict:
 UNAVAILABLE_INJURY_STATUSES = {"Out", "IR", "PUP", "Sus", "COV", "DNR", "NA"}
 
 
-def _sleeper_field_by_name(ctx: RecommendContext, field: str) -> dict[str, Any]:
+def _sleeper_info(ctx: RecommendContext, match: Any) -> dict:
+    """Sleeper's facts (injury designation, body part, depth chart, id) for
+    a player resolved to his nflverse identity -- matched on name key,
+    position and team (lookup.SleeperDirectory), not on the exact spelling
+    of his full name: "Brian Thomas Jr." is "Brian Thomas" to Sleeper, and
+    an exact-name read returned nothing for him, so an Out designation
+    never reached the tools (found 2026-12-02). {} when Sleeper's data has
+    no such player or can't be read."""
     try:
-        players = lookup._load(ctx.raw_dir, "players.json")
+        return lookup.sleeper_directory(ctx.raw_dir).find(match.player_name, match.position, match.team) or {}
     except Exception:
         return {}
-    return {p.get("full_name"): p.get(field) for p in players.values() if p.get("full_name")}
-
-
-def _injury_status_by_name(ctx: RecommendContext) -> dict[str, str | None]:
-    return _sleeper_field_by_name(ctx, "injury_status")
 
 
 # Where a player sits in his career for a league that keeps rosters year
@@ -800,7 +802,7 @@ def _with_points_proxy(roster: dict, ctx: RecommendContext) -> dict:
             abbr = p.get("team") or p.get("player_id")
             proxy = {k: v for k, v in tables.proxy_fields(abbr).items() if k not in ("prior_games_played", "unit", "unit_team")}
         elif p.get("name") and ctx.player_idx is not None:
-            result = player_index.resolve_player(p["name"], ctx.player_idx)
+            result = player_index.resolve_player(p["name"], ctx.player_idx, p.get("position"), p.get("team"))
             if result.match_type == "exact":
                 proxy = {k: v for k, v in tables.proxy_fields(result.candidates[0].player_id).items() if k != "prior_games_played"}
         bye = byes.get(p.get("team") or "")
@@ -833,7 +835,7 @@ def _tool_get_league_rosters(tool_input: dict, ctx: RecommendContext) -> dict:
     }
 
 
-def resolve_named_player(name: str, ctx: RecommendContext):
+def resolve_named_player(name: str, ctx: RecommendContext, position: str | None = None, team: str | None = None):
     """player_index.resolve_player(), plus one deterministic tie-break:
     an ambiguous name whose candidates include exactly one player whose
     full name appears in the user's own question resolves to that
@@ -846,7 +848,7 @@ def resolve_named_player(name: str, ctx: RecommendContext):
             match_type="exact",
             candidates=[player_index.PlayerMatch(player_id=abbr, player_name=teams.defense_display_name(abbr), position="DEF", team=abbr)],
         )
-    result = player_index.resolve_player(name, ctx.player_idx)
+    result = player_index.resolve_player(name, ctx.player_idx, position, team)
     if result.match_type == "ambiguous" and ctx.question:
         question = ctx.question.lower()
         named = [c for c in result.candidates if c.player_name and c.player_name.lower() in question]
@@ -856,7 +858,10 @@ def resolve_named_player(name: str, ctx: RecommendContext):
 
 
 def _tool_get_player_signals(tool_input: dict, ctx: RecommendContext) -> dict:
-    result = resolve_named_player(tool_input["player_name"], ctx)
+    # position / team are not in the tool's schema: only code that already
+    # holds the player's Sleeper record (the reports, resolving a roster)
+    # passes them -- see player_index.resolve_player.
+    result = resolve_named_player(tool_input["player_name"], ctx, tool_input.get("position"), tool_input.get("team"))
 
     if result.match_type == "none":
         return {"resolved": False, "note": f"No current NFL player matches {tool_input['player_name']!r}."}
@@ -885,7 +890,8 @@ def _tool_get_player_signals(tool_input: dict, ctx: RecommendContext) -> dict:
     # don't exist until the week's report is published midweek -- so the
     # model told a user with a waiver deadline that he "shows no injury
     # status and is healthy").
-    sleeper_status = _sleeper_field_by_name(ctx, "injury_status").get(match.player_name)
+    sleeper_info = _sleeper_info(ctx, match)
+    sleeper_status = sleeper_info.get("injury_status")
     base = {
         "resolved": True,
         "player_id": match.player_id,
@@ -904,8 +910,8 @@ def _tool_get_player_signals(tool_input: dict, ctx: RecommendContext) -> dict:
         # This week's game: when, and whether it is already final (2026-10-14).
         **ctx.signal_tables().game_fields(match.player_id, match.team),
         "injury_status": sleeper_status,
-        "injury_body_part": _sleeper_field_by_name(ctx, "injury_body_part").get(match.player_name),
-        "depth_chart_order": _sleeper_field_by_name(ctx, "depth_chart_order").get(match.player_name),
+        "injury_body_part": sleeper_info.get("injury_body_part"),
+        "depth_chart_order": sleeper_info.get("depth_chart_order"),
         "unavailable_this_week": sleeper_status in UNAVAILABLE_INJURY_STATUSES,
         "sleeper_data_as_of": lookup.sleeper_fetched_at(ctx.raw_dir),
     }
@@ -1002,8 +1008,6 @@ def _tool_rank_players(tool_input: dict, ctx: RecommendContext) -> dict:
     # Availability from the league's own Sleeper player data (the Feed's
     # start/sit has applied this since 09-20; chat did not, and started a
     # player on Sleeper's 'NA' -- not active -- list). Matched by name.
-    status_by_name = _injury_status_by_name(ctx)
-    depth_by_name = _sleeper_field_by_name(ctx, "depth_chart_order")
     for name in names:
         result = resolve_named_player(name, ctx)
         if result.match_type == "none":
@@ -1023,7 +1027,8 @@ def _tool_rank_players(tool_input: dict, ctx: RecommendContext) -> dict:
             )
             continue
         match = result.candidates[0]
-        status = status_by_name.get(match.player_name)
+        sleeper_info = _sleeper_info(ctx, match)
+        status = sleeper_info.get("injury_status")
         if status in UNAVAILABLE_INJURY_STATUSES:
             unavailable.append({"name": match.player_name, "reason": "unavailable", "injury_status": status,
                                 "note": f"{match.player_name} is listed {status} by Sleeper -- not available to start this week."})
@@ -1040,7 +1045,7 @@ def _tool_rank_players(tool_input: dict, ctx: RecommendContext) -> dict:
                 "position": match.position,
                 "team": match.team,
                 "injury_status": status,
-                "depth_chart_order": depth_by_name.get(match.player_name),
+                "depth_chart_order": sleeper_info.get("depth_chart_order"),
                 "row": row,
             }
         )
@@ -1255,7 +1260,7 @@ def _replacement_starters(ctx: RecommendContext) -> dict[str, dict]:
     for p in my["players"]:
         if not p.get("name") or p.get("injury_status") in UNAVAILABLE_INJURY_STATUSES:
             continue
-        result = player_index.resolve_player(p["name"], ctx.player_idx)
+        result = player_index.resolve_player(p["name"], ctx.player_idx, p.get("position"), p.get("team"))
         if result.match_type != "exact":
             continue
         row = tables.row_for(result.candidates[0].player_id)
