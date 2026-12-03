@@ -508,6 +508,14 @@ or monetized, it needs to genuinely work for more than one league.
   `chat.model` and `chat.last_failure`. **After any deploy, check Chat
   with one real question, not only the reports.** See TODO.md's "Fixed:
   Chat was down for three days" entry.
+- Expert-consensus benchmark (2026-12-03): FantasyPros' weekly consensus
+  rankings are free through nflverse back to 2020
+  (`fit_ranking_weights.py --sweep --covered-only --with ecr_log`). On
+  the same 29,024 held-out pairs the consensus alone scores 62.0%, the
+  shipped ranking 61.1%, points per game 60.9%. Adding the consensus to
+  the score did not gain on both seasons: a benchmark, not a feature
+  (using it in the product is also a licensing and product-identity call
+  for Rohan). See TODO.md's "Expert consensus measured" entry.
 - Phase 7 (coaching-scheme fit signal): not started, backlog. Sequenced
   after Phase 6 — a real signal (Tier 1: a "new offensive coordinator
   this season" fact; Tier 2: an eval-gated, explicitly-labeled scheme-fit
